@@ -1,0 +1,174 @@
+/* Mise en page applicative, grilles responsives et grille 3 colonnes de lecture */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100dvh;
+}
+
+.app-main {
+  flex: 1 0 auto;
+  padding-block-end: var(--space-12);
+}
+
+.container {
+  inline-size: min(100% - 2rem, var(--container-max));
+  margin-inline: auto;
+}
+
+@media (min-width: 768px) {
+  .container {
+    inline-size: min(100% - 3rem, var(--container-max));
+  }
+}
+
+/* Grille 3 colonnes pour ChapterView (Sidebar | Article | TOC sticky) */
+.chapter-layout {
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr) 236px;
+  gap: var(--space-8);
+  align-items: start;
+  padding-block-start: var(--space-6);
+}
+
+.chapter-sidebar-col {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--space-5));
+  max-block-size: calc(100dvh - var(--header-height) - var(--space-8));
+  overflow-y: auto;
+  padding-inline-end: var(--space-2);
+}
+
+.chapter-toc-col {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--space-5));
+  max-block-size: calc(100dvh - var(--header-height) - var(--space-8));
+  overflow-y: auto;
+}
+
+.chapter-article-col {
+  min-inline-size: 0;
+}
+
+.chapter-prose-limit {
+  max-inline-size: var(--measure-prose);
+}
+
+.chapter-wide-block {
+  max-inline-size: min(100%, var(--content-wide-max));
+}
+
+.chapter-mobile-controls {
+  display: none;
+}
+
+.chapter-inline-toc {
+  display: none;
+}
+
+@media (max-width: 1179px) {
+  .chapter-layout {
+    grid-template-columns: 236px minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .chapter-toc-col {
+    display: none;
+  }
+
+  .chapter-inline-toc {
+    display: block;
+    margin-block-end: var(--space-6);
+  }
+}
+
+@media (max-width: 819px) {
+  .chapter-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    padding-block-start: var(--space-4);
+  }
+
+  .chapter-sidebar-col {
+    display: none;
+  }
+
+  .chapter-mobile-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block-end: var(--space-4);
+  }
+}
+
+/* Grilles de la page d'accueil */
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+  gap: var(--space-8);
+  align-items: center;
+}
+
+@media (max-width: 960px) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-4);
+}
+
+.pipeline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18.5rem, 1fr));
+  gap: var(--space-5);
+}
+
+/* Grilles vues Quiz, Exercices, Formulaire */
+.view-header {
+  padding-block: var(--space-8) var(--space-6);
+  border-block-end: 1px solid var(--border-subtle);
+  margin-block-end: var(--space-6);
+}
+
+.filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  margin-block-end: var(--space-6);
+}
+
+.formula-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  gap: var(--space-5);
+}
+
+.exercise-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* Grille interne des laboratoires interactifs (Canvas/SVG + Contrôles) */
+.lab-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(16.5rem, 0.95fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (max-width: 920px) {
+  .lab-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

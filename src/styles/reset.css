@@ -1,0 +1,107 @@
+/* Réinitialisation ciblée par éléments — AUCUN reset global sur * (préserve KaTeX et la cascade). */
+
+html {
+  box-sizing: border-box;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body,
+header,
+main,
+footer,
+nav,
+section,
+article,
+aside,
+div,
+form,
+fieldset,
+legend,
+dialog,
+figure,
+figcaption,
+details,
+summary,
+pre,
+table,
+thead,
+tbody,
+tr,
+th,
+td,
+button,
+input,
+select,
+textarea,
+a {
+  box-sizing: inherit;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+figure,
+blockquote,
+dl,
+dd {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding-inline-start: 1.35rem;
+}
+
+pre {
+  margin: 0;
+}
+
+img,
+svg,
+canvas {
+  display: block;
+  max-inline-size: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+dialog {
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+
+hr {
+  border: 0;
+  border-block-start: 1px solid var(--border-subtle);
+  margin: 0;
+}
