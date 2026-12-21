@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Calculator, Check, Copy, Printer, Search, Sparkles, Star } from 'lucide-react';
+import { BadgeCheck, Check, Copy, Info, Printer, Search, Star } from 'lucide-react';
 import type { ChapterId, FormulaItem } from '../types/course';
 import { CHAPTERS } from '../data/chapters';
 import { ALL_FORMULAS } from '../data/formulas';
 import {
   CHAPTER_STATIC_LIST,
+  CHAPTER_STATIC_MAP,
   copyTextToClipboard,
   getChapterLabel,
 } from '../utils/courseHelpers';
@@ -13,7 +14,6 @@ import { renderLatex } from '../utils/mathRender';
 import { useRouter } from '../hooks/useRouter';
 import { useProgress } from '../hooks/useProgress';
 import { useAnnouncer } from '../hooks/useAnnouncer';
-import { ChapterBadge } from '../components/ui/ChapterBadge';
 import { RichText } from '../components/ui/RichText';
 
 export function FormulaSheetView() {
@@ -58,26 +58,15 @@ export function FormulaSheetView() {
     });
   }, [chapterFilter, onlyEssential, onlyBookmarks, bookmarkSet, query]);
 
+  // Groupé proprement par chapitre (layout Stitch épuré en grille 2 colonnes)
   const groupedByChapter = useMemo(() => {
-    const groups: Array<{ chapterId: ChapterId; categories: Array<{ name: string; items: FormulaItem[] }> }> = [];
-
+    const groups: Array<{ chapterId: ChapterId; items: FormulaItem[] }> = [];
     for (const ch of CHAPTER_STATIC_LIST) {
       const chFormulas = filtered.filter((f) => f.chapterId === ch.id);
-      if (chFormulas.length === 0) continue;
-
-      const catMap = new Map<string, FormulaItem[]>();
-      for (const f of chFormulas) {
-        const list = catMap.get(f.category) ?? [];
-        list.push(f);
-        catMap.set(f.category, list);
+      if (chFormulas.length > 0) {
+        groups.push({ chapterId: ch.id, items: chFormulas });
       }
-
-      groups.push({
-        chapterId: ch.id,
-        categories: Array.from(catMap.entries()).map(([name, items]) => ({ name, items })),
-      });
     }
-
     return groups;
   }, [filtered]);
 
@@ -101,118 +90,112 @@ export function FormulaSheetView() {
   };
 
   return (
-    <div className="container">
+    <div className="container page-workspace">
       {/* En-tête dédié à l'impression PDF */}
       <div className="print-only-header">
-        <h1 style={{ fontSize: '18pt' }}>
-          Formulaire de révision — Synthèse d’Images (SIM)
-        </h1>
+        <h1 style={{ fontSize: '18pt' }}>Formulaire de révision — Synthèse d’Images (SIM)</h1>
         <p style={{ fontSize: '10pt', marginBlockStart: '0.25rem' }}>
           USTHB · Master 2 Informatique Visuelle (M2 IV) · Enseignant : Dr A. Dahmane
         </p>
       </div>
 
+      {/* En-tête épuré Stitch */}
       <header className="view-header no-print">
-        <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div className="stack-sm" style={{ maxInlineSize: '46rem' }}>
-            <div className="row-wrap">
-              <Calculator size={20} style={{ color: 'var(--accent-primary)' }} aria-hidden="true" />
-              <span className="pill-badge">
-                {ALL_FORMULAS.length} formules & matrices consolidées
-              </span>
-            </div>
-            <h1>Formulaire de révision</h1>
-            <p className="text-secondary">
-              Toutes les matrices homogènes 4 × 4, équations de projection, lois de Phong,
-              Snell-Descartes, Z-buffer incrémental et dimensions fractales des 7 chapitres.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => window.print()}
-          >
-            <Printer size={16} aria-hidden="true" />
-            <span>Imprimer / Exporter PDF</span>
-          </button>
+        <div className="row-wrap" style={{ gap: 'var(--space-3)' }}>
+          <h1 style={{ fontSize: 'var(--text-2xl)' }}>Formulaire de révision</h1>
+          <span className="pill-badge tabular-nums">
+            {ALL_FORMULAS.length} formules & matrices
+          </span>
         </div>
+
+        <button type="button" className="btn btn-primary" onClick={() => window.print()}>
+          <Printer size={16} aria-hidden="true" />
+          <span>Imprimer / Exporter PDF</span>
+        </button>
       </header>
 
-      {/* Barre de filtres */}
-      <section className="filters-bar no-print" aria-label="Filtres du formulaire">
-        <div className="field-group">
-          <label htmlFor="formula-chapter-filter" className="field-label">
-            Chapitre
-          </label>
-          <select
-            id="formula-chapter-filter"
-            className="field-select"
-            value={chapterFilter}
-            onChange={(e) => setChapterFilter(e.target.value as 'all' | ChapterId)}
+      {/* Barre de filtres sticky moderne (Pilules chapitres + Recherche + Toggles) */}
+      <section className="filters-bar-sticky no-print" aria-label="Filtres du formulaire">
+        <div className="chapter-pills-row" role="group" aria-label="Filtrer par chapitre">
+          <button
+            type="button"
+            className="chapter-pill"
+            aria-pressed={chapterFilter === 'all'}
+            onClick={() => setChapterFilter('all')}
           >
-            <option value="all">Tous les chapitres (7)</option>
-            {CHAPTER_STATIC_LIST.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {getChapterLabel(ch.id, CHAPTERS)}
-              </option>
-            ))}
-          </select>
+            Tous
+          </button>
+          {CHAPTER_STATIC_LIST.map((ch) => (
+            <button
+              key={ch.id}
+              type="button"
+              className="chapter-pill"
+              aria-pressed={chapterFilter === ch.id}
+              onClick={() => setChapterFilter(ch.id)}
+            >
+              Ch. {ch.number}
+            </button>
+          ))}
         </div>
 
-        <div className="field-group" style={{ flex: '1 1 15rem' }}>
-          <label htmlFor="formula-search" className="field-label">
-            Filtrer par mot-clé
-          </label>
-          <div style={{ position: 'relative' }}>
+        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 'var(--space-3)' }}>
+          <label className="search-field-wrap" htmlFor="formula-search">
+            <Search size={17} aria-hidden="true" />
+            <span className="visually-hidden">Rechercher une formule, matrice ou loi</span>
             <input
               id="formula-search"
               type="search"
-              className="field-input"
-              style={{ inlineSize: '100%' }}
-              placeholder="Ex. Phong, perspective, rotation, Koch, Snell..."
+              className="search-field-input"
+              placeholder="Rechercher une formule, matrice, loi…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
+          </label>
+
+          <div className="row-wrap" style={{ gap: 'var(--space-2)' }}>
+            <button
+              type="button"
+              className="toggle-chip"
+              data-accent="terracotta"
+              aria-pressed={onlyEssential}
+              onClick={() => setOnlyEssential((v) => !v)}
+            >
+              <BadgeCheck
+                size={15}
+                style={{ color: 'var(--accent-terracotta)' }}
+                aria-hidden="true"
+              />
+              <span>Essentiels examen</span>
+            </button>
+
+            <button
+              type="button"
+              className="toggle-chip tabular-nums"
+              data-accent="warning"
+              aria-pressed={onlyBookmarks}
+              onClick={() => setOnlyBookmarks((v) => !v)}
+            >
+              <Star
+                size={15}
+                style={{ color: 'var(--status-warning)' }}
+                fill={onlyBookmarks || progress.bookmarkedFormulas.length > 0 ? 'currentColor' : 'none'}
+                aria-hidden="true"
+              />
+              <span>Favoris · {progress.bookmarkedFormulas.length}</span>
+            </button>
           </div>
-        </div>
-
-        <div className="row-wrap">
-          <button
-            type="button"
-            className="toggle-chip"
-            aria-pressed={onlyEssential}
-            onClick={() => setOnlyEssential((v) => !v)}
-          >
-            <Sparkles size={14} aria-hidden="true" />
-            <span>Essentiels examen</span>
-          </button>
-
-          <button
-            type="button"
-            className="toggle-chip"
-            aria-pressed={onlyBookmarks}
-            onClick={() => setOnlyBookmarks((v) => !v)}
-          >
-            <Star size={14} aria-hidden="true" />
-            <span>Favoris ({progress.bookmarkedFormulas.length})</span>
-          </button>
         </div>
       </section>
 
-      {/* Contenu du formulaire */}
+      {/* Grille des formules groupées par chapitre */}
       {groupedByChapter.length === 0 ? (
         <div className="empty-state">
           <Search size={28} className="text-muted" aria-hidden="true" />
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>
-            {ALL_FORMULAS.length === 0
-              ? 'Formulaire en attente des données de chapitres'
-              : 'Aucune formule ne correspond à vos filtres'}
+          <h2 style={{ fontSize: 'var(--text-lg)' }}>
+            Aucune formule ne correspond à vos filtres
           </h2>
           <p className="text-secondary" style={{ fontSize: 'var(--text-sm)' }}>
-            {ALL_FORMULAS.length === 0
-              ? 'Les équations des 7 chapitres seront affichées ici dès l’assemblage des données.'
-              : 'Essayez de désactiver un filtre ou d’élargir votre recherche.'}
+            Désactivez un filtre ou élargissez votre mot-clé pour afficher les équations.
           </p>
           {(chapterFilter !== 'all' || onlyEssential || onlyBookmarks || query) && (
             <button
@@ -231,79 +214,74 @@ export function FormulaSheetView() {
         </div>
       ) : (
         <div className="stack-lg">
-          {groupedByChapter.map(({ chapterId, categories }) => (
-            <section key={chapterId} className="stack-md" aria-label={getChapterLabel(chapterId, CHAPTERS)}>
-              <div
-                className="row-wrap"
-                style={{
-                  paddingBlockEnd: 'var(--space-2)',
-                  borderBlockEnd: '2px solid var(--border-subtle)',
-                }}
+          {groupedByChapter.map(({ chapterId, items }) => {
+            const meta = CHAPTER_STATIC_MAP[chapterId];
+            const chTitle =
+              CHAPTERS.find((c) => c.id === chapterId)?.title ??
+              getChapterLabel(chapterId, CHAPTERS);
+
+            return (
+              <section
+                key={chapterId}
+                className="formula-chapter-section"
+                aria-label={`Chapitre ${meta.number} — ${chTitle}`}
               >
-                <ChapterBadge chapterId={chapterId} />
-                <h2 style={{ fontSize: 'var(--text-xl)' }}>
-                  {CHAPTERS.find((c) => c.id === chapterId)?.title ??
-                    getChapterLabel(chapterId, CHAPTERS)}
-                </h2>
-              </div>
-
-              {categories.map(({ name, items }) => (
-                <div key={name} className="stack-sm">
-                  <h3
-                    style={{
-                      fontFamily: 'var(--font-sans)',
-                      fontSize: 'var(--text-sm)',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                      color: 'var(--text-secondary)',
-                    }}
+                <div className="formula-chapter-header">
+                  <h2 style={{ fontSize: 'var(--text-xl)' }}>
+                    Chapitre {meta.number} · {chTitle}
+                  </h2>
+                  <span
+                    className="text-secondary tabular-nums"
+                    style={{ fontSize: 'var(--text-xs)', fontWeight: 600 }}
                   >
-                    {name}
-                  </h3>
+                    {items.length} formule{items.length > 1 ? 's' : ''} affichée
+                    {items.length > 1 ? 's' : ''}
+                  </span>
+                </div>
 
-                  <div className="formula-grid">
-                    {items.map((item) => {
-                      const isBookmarked = bookmarkSet.has(item.id);
-                      const rendered = renderLatex(item.latex, true);
+                <div className="formula-grid">
+                  {items.map((item) => {
+                    const isBookmarked = bookmarkSet.has(item.id);
+                    const rendered = renderLatex(item.latex, true);
 
-                      return (
-                        <article
-                          key={item.id}
-                          id={item.id}
-                          className="formula-card"
-                          data-essential={item.isExamEssential ? 'true' : undefined}
-                        >
-                          <div className="formula-card-top">
+                    return (
+                      <article key={item.id} id={item.id} className="formula-card">
+                        <div className="formula-card-main">
+                          <header className="formula-card-top">
                             <div className="stack-sm" style={{ gap: '0.25rem' }}>
-                              <strong style={{ fontSize: 'var(--text-base)' }}>{item.title}</strong>
-                              <div className="row-wrap">
+                              <div className="row-wrap" style={{ gap: 'var(--space-2)' }}>
+                                <h3 className="formula-card-title">{item.title}</h3>
                                 {item.isExamEssential && (
-                                  <span className="pill-badge" data-tone="warning">
-                                    <Sparkles size={11} aria-hidden="true" />
-                                    <span>Essentiel examen</span>
+                                  <span className="pill-badge" data-tone="terracotta">
+                                    Essentiel examen
                                   </span>
                                 )}
-                                {item.slideRef && (
-                                  <span className="section-slide-ref">{item.slideRef}</span>
-                                )}
                               </div>
+                              <span className="formula-card-meta">
+                                Ch. {meta.number}
+                                {item.slideRef ? ` · ${item.slideRef}` : ''} · {item.category}
+                              </span>
                             </div>
 
-                            <div className="row-wrap no-print" style={{ flexShrink: 0 }}>
+                            <div className="row-wrap no-print" style={{ gap: '0.35rem', flexShrink: 0 }}>
                               <button
                                 type="button"
-                                className="btn btn-ghost btn-icon"
+                                className="btn btn-icon-sm"
                                 onClick={() => handleCopyLatex(item)}
                                 aria-label={`Copier le LaTeX de ${item.title}`}
-                                title="Copier le code LaTeX"
+                                title="Copier LaTeX"
                               >
                                 {copiedId === item.id ? (
-                                  <Check size={15} aria-hidden="true" style={{ color: 'var(--status-success)' }} />
+                                  <Check
+                                    size={15}
+                                    aria-hidden="true"
+                                    style={{ color: 'var(--status-success)' }}
+                                  />
                                 ) : (
                                   <Copy size={15} aria-hidden="true" />
                                 )}
                               </button>
+
                               <button
                                 type="button"
                                 className="bookmark-btn"
@@ -316,14 +294,15 @@ export function FormulaSheetView() {
                                 onClick={() => handleToggleBookmark(item)}
                               >
                                 <Star
-                                  size={16}
+                                  size={15}
                                   aria-hidden="true"
                                   fill={isBookmarked ? 'currentColor' : 'none'}
                                 />
                               </button>
                             </div>
-                          </div>
+                          </header>
 
+                          {/* Math Showcase */}
                           {rendered.ok ? (
                             <div
                               className="math-display"
@@ -336,6 +315,7 @@ export function FormulaSheetView() {
                             <pre className="math-fallback">{item.latex}</pre>
                           )}
 
+                          {/* Légende compacte 2 colonnes */}
                           {item.variables && item.variables.length > 0 && (
                             <dl className="math-vars-list" style={{ marginBlockStart: 0 }}>
                               {item.variables.map((v, idx) => {
@@ -357,18 +337,29 @@ export function FormulaSheetView() {
                               })}
                             </dl>
                           )}
+                        </div>
 
-                          <p className="text-secondary" style={{ fontSize: 'var(--text-xs)' }}>
+                        <footer className="formula-card-footer">
+                          <Info
+                            size={15}
+                            style={{
+                              color: 'var(--accent-primary)',
+                              flexShrink: 0,
+                              marginBlockStart: '0.1rem',
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span>
                             <strong>Usage examen :</strong> <RichText text={item.whenToUse} />
-                          </p>
-                        </article>
-                      );
-                    })}
-                  </div>
+                          </span>
+                        </footer>
+                      </article>
+                    );
+                  })}
                 </div>
-              ))}
-            </section>
-          ))}
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

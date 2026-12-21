@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Award,
   CheckCircle2,
   Clock,
+  Flame,
+  GraduationCap,
   HelpCircle,
   Play,
   RefreshCw,
   Shuffle,
+  Timer,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -35,13 +36,13 @@ import { ChapterBadge } from '../components/ui/ChapterBadge';
 import { RichText } from '../components/ui/RichText';
 import { CodeBlock } from '../components/ui/CodeBlock';
 import { ResponsiveTable } from '../components/ui/ResponsiveTable';
-import { ProgressBar } from '../components/ui/ProgressBar';
 
 type QuizMode = 'training' | 'exam' | 'mistakes';
 type QuestionTypeFilter = 'all' | QuizQuestion['type'];
 
 const EXAM_DURATION_SECONDS = 25 * 60;
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
+const NAV_WINDOW_SIZE = 20;
 
 const QUESTION_TYPE_LABELS: Record<QuizQuestion['type'], string> = {
   mcq: 'QCM',
@@ -58,11 +59,6 @@ function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
-/**
- * Tirage stratifié de 20 questions :
- * - Programme complet : 3 sur Ch1, Ch2, Ch4, Ch5, Ch6, Ch7 + 2 sur Ch3 (= 20), complété si besoin.
- * - Chapitre unique : jusqu'à 20 questions mélangées de ce chapitre.
- */
 function buildMockExamPool(allQuizzes: QuizQuestion[], scope: 'all' | ChapterId): QuizQuestion[] {
   if (scope !== 'all') {
     return shuffleArray(allQuizzes.filter((q) => q.chapterId === scope)).slice(0, 20);
@@ -121,15 +117,17 @@ export function QuizView() {
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | DifficultyLevel>('all');
   const [typeFilter, setTypeFilter] = useState<QuestionTypeFilter>('all');
 
-  // --- État mode Entraînement ---
+  // --- État mode Entraînement (conserve les réponses de la session courante) ---
   const [trainingIndex, setTrainingIndex] = useState(0);
   const [trainingShuffleSeed, setTrainingShuffleSeed] = useState(0);
-  const [trainingSelectedOption, setTrainingSelectedOption] = useState<number | null>(null);
+  const [sessionAnswers, setSessionAnswers] = useState<Record<string, number>>({});
+  const [currentStreak, setCurrentStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
 
   // --- État mode Révision des erreurs ---
   const [mistakeSessionIds, setMistakeSessionIds] = useState<string[]>([]);
   const [mistakeIndex, setMistakeIndex] = useState(0);
-  const [mistakeSelectedOption, setMistakeSelectedOption] = useState<number | null>(null);
+  const [mistakeAnswers, setMistakeAnswers] = useState<Record<string, number>>({});
 
   // --- État mode Examen Blanc (/20) ---
   const [examScope, setExamScope] = useState<'all' | ChapterId>(initialChapter);
@@ -141,7 +139,6 @@ export function QuizView() {
   const [examStartTs, setExamStartTs] = useState<number>(0);
   const [latestExamReport, setLatestExamReport] = useState<MockExamRecord | null>(null);
 
-  // Synchronise avec les paramètres URL (ex. navigation depuis Accueil ou Recherche globale)
   useEffect(() => {
     const pMode = searchParams.get('mode');
     if (pMode === 'examen') setMode('exam');
@@ -154,7 +151,6 @@ export function QuizView() {
     }
   }, [searchParams]);
 
-  // Pool Entraînement
   const trainingPool = useMemo(() => {
     const base = ALL_QUIZZES.filter((q) => {
       if (chapterFilter !== 'all' && q.chapterId !== chapterFilter) return false;
@@ -165,30 +161,25 @@ export function QuizView() {
     return trainingShuffleSeed === 0 ? base : shuffleArray(base);
   }, [chapterFilter, difficultyFilter, typeFilter, trainingShuffleSeed]);
 
-  // Saut direct vers ?q=id depuis la recherche globale
   useEffect(() => {
     const targetId = searchParams.get('q');
     if (!targetId) {
       setTrainingIndex(0);
-      setTrainingSelectedOption(null);
       return;
     }
     const foundIdx = trainingPool.findIndex((q) => q.id === targetId);
     if (foundIdx >= 0) {
       setMode('training');
       setTrainingIndex(foundIdx);
-      setTrainingSelectedOption(null);
     }
   }, [searchParams, trainingPool]);
 
   useEffect(() => {
     if (trainingIndex >= trainingPool.length && trainingPool.length > 0) {
       setTrainingIndex(0);
-      setTrainingSelectedOption(null);
     }
   }, [trainingPool.length, trainingIndex]);
 
-  // Liste actuelle des erreurs (persistée dans progress)
   const currentMistakeQuestions = useMemo(() => {
     return ALL_QUIZZES.filter((q) => {
       if (chapterFilter !== 'all' && q.chapterId !== chapterFilter) return false;
@@ -197,18 +188,17 @@ export function QuizView() {
     });
   }, [chapterFilter, progress.quizStats]);
 
-  // Initialise la session d'erreurs à l'entrée dans l'onglet ou changement de chapitre
   const refreshMistakeSession = useCallback(() => {
     setMistakeSessionIds(currentMistakeQuestions.map((q) => q.id));
     setMistakeIndex(0);
-    setMistakeSelectedOption(null);
+    setMistakeAnswers({});
   }, [currentMistakeQuestions]);
 
   useEffect(() => {
     if (mode === 'mistakes') {
       setMistakeSessionIds(currentMistakeQuestions.map((q) => q.id));
       setMistakeIndex(0);
-      setMistakeSelectedOption(null);
+      setMistakeAnswers({});
     }
   }, [mode, chapterFilter]);
 
@@ -224,7 +214,21 @@ export function QuizView() {
     [progress.quizStats],
   );
 
-  // Soumission finale de l'examen blanc
+  // Statistiques de la session d'entraînement en cours
+  const sessionStats = useMemo(() => {
+    let answered = 0;
+    let correct = 0;
+    for (const q of trainingPool) {
+      const chosen = sessionAnswers[q.id];
+      if (chosen !== undefined) {
+        answered += 1;
+        if (chosen === q.correctIndex) correct += 1;
+      }
+    }
+    const score20 = answered > 0 ? ((correct / answered) * 20).toFixed(1).replace('.', ',') : '—';
+    return { answered, correct, score20 };
+  }, [trainingPool, sessionAnswers]);
+
   const submitMockExam = useCallback(() => {
     if (examQuestions.length === 0) return;
 
@@ -235,12 +239,7 @@ export function QuizView() {
       const chosen = examAnswers[q.id];
       const isCorrect = chosen === q.correctIndex;
       if (isCorrect) correctCount += 1;
-
-      if (chosen !== undefined) {
-        recordQuizAnswer(q.id, isCorrect);
-      } else {
-        recordQuizAnswer(q.id, false);
-      }
+      recordQuizAnswer(q.id, isCorrect);
 
       const prevCh = perChapter[q.chapterId] ?? { correct: 0, total: 0 };
       perChapter[q.chapterId] = {
@@ -272,7 +271,6 @@ export function QuizView() {
     announce(`Examen blanc terminé. Votre note est de ${scoreOver20} sur 20.`);
   }, [examQuestions, examAnswers, examStartTs, recordQuizAnswer, addMockExamRecord, announce]);
 
-  // Chronomètre Examen Blanc
   useEffect(() => {
     if (mode !== 'exam' || examPhase !== 'running') return;
     const interval = window.setInterval(() => {
@@ -293,9 +291,12 @@ export function QuizView() {
     }
   }, [examPhase, examSecondsLeft, submitMockExam]);
 
-  const startMockExam = () => {
-    const pool = buildMockExamPool(ALL_QUIZZES, examScope);
+  const startMockExam = (scopeOverride?: 'all' | ChapterId) => {
+    const targetScope = scopeOverride ?? examScope;
+    const pool = buildMockExamPool(ALL_QUIZZES, targetScope);
     if (pool.length === 0) return;
+    setExamScope(targetScope);
+    setMode('exam');
     setExamQuestions(pool);
     setExamAnswers({});
     setExamCurrentIdx(0);
@@ -306,281 +307,431 @@ export function QuizView() {
     announce(`Examen blanc démarré : ${pool.length} questions, 25 minutes.`);
   };
 
-  // Rendu commun d'une question en mode Entraînement ou Révision des erreurs
-  const renderInteractiveQuestion = (
-    question: QuizQuestion,
+  // Fenêtre de navigation paginée (20 questions max par page dans le panneau latéral)
+  const renderInteractiveWorkspace = (
+    pool: QuizQuestion[],
     currentIdx: number,
-    totalCount: number,
-    selectedOpt: number | null,
-    onSelectOpt: (optIdx: number) => void,
-    onPrev: () => void,
-    onNext: () => void,
+    answersMap: Record<string, number>,
+    onSelectOpt: (q: QuizQuestion, optIdx: number) => void,
+    onJump: (idx: number) => void,
+    isMistakesMode = false,
   ) => {
+    const safeIdx = Math.min(currentIdx, pool.length - 1);
+    const question = pool[safeIdx];
+    const selectedOpt = answersMap[question.id] ?? null;
     const answered = selectedOpt !== null;
     const isCorrect = selectedOpt === question.correctIndex;
     const keyLabels = question.type === 'true-false' ? ['V', 'F'] : OPTION_LETTERS;
+    const progressPct = Math.round(((safeIdx + 1) / pool.length) * 100);
+
+    const windowStart = Math.floor(safeIdx / NAV_WINDOW_SIZE) * NAV_WINDOW_SIZE;
+    const windowSlice = pool.slice(windowStart, windowStart + NAV_WINDOW_SIZE);
 
     return (
-      <article className="quiz-card stack-md">
-        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-          <div className="row-wrap">
-            <span className="pill-badge mono tabular-nums">
-              Question {currentIdx + 1} / {totalCount}
-            </span>
-            <ChapterBadge chapterId={question.chapterId} />
-            <span className="pill-badge">{QUESTION_TYPE_LABELS[question.type]}</span>
-            <span className="pill-badge" data-tone={DIFFICULTY_TONES[question.difficulty]}>
-              {DIFFICULTY_LABELS[question.difficulty]}
-            </span>
-          </div>
-          {question.slideRef && <span className="section-slide-ref">{question.slideRef}</span>}
-        </div>
-
-        <div style={{ fontSize: 'var(--text-lg)', fontWeight: 550 }}>
-          <RichText text={question.prompt} as="div" />
-        </div>
-
-        {question.codeSnippet && (
-          <CodeBlock
-            language={question.codeSnippet.language}
-            title="Extrait fourni"
-            code={question.codeSnippet.code}
-          />
-        )}
-
-        <div className="quiz-options" role="group" aria-label="Propositions de réponse">
-          {question.options.map((opt, oIdx) => {
-            let state: 'selected' | 'correct' | 'wrong' | undefined;
-            if (answered) {
-              if (oIdx === question.correctIndex) state = 'correct';
-              else if (oIdx === selectedOpt) state = 'wrong';
-            }
-
-            return (
-              <button
-                key={oIdx}
-                type="button"
-                className="quiz-option-btn"
-                data-state={state}
-                disabled={answered}
-                aria-pressed={selectedOpt === oIdx}
-                onClick={() => onSelectOpt(oIdx)}
+      <div className="quiz-workspace-grid">
+        {/* Colonne principale (8 cols) — Question Stage Stitch */}
+        <article className="quiz-stage-card" aria-label="Question en cours">
+          {/* Barre de progression & métadonnées */}
+          <div className="stack-sm">
+            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+              <span
+                className="tabular-nums"
+                style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)' }}
               >
-                <span className="quiz-option-key" aria-hidden="true">
-                  {keyLabels[oIdx] ?? oIdx + 1}
-                </span>
-                <span>
-                  <RichText text={opt} />
-                </span>
-                <span aria-hidden="true">
-                  {answered && oIdx === question.correctIndex && (
-                    <CheckCircle2 size={18} style={{ color: 'var(--status-success)' }} />
-                  )}
-                  {answered && oIdx === selectedOpt && oIdx !== question.correctIndex && (
-                    <XCircle size={18} style={{ color: 'var(--status-danger)' }} />
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {answered && (
-          <div
-            className="callout"
-            style={{ marginBlock: 0 }}
-            data-variant={isCorrect ? 'remember' : 'exam'}
-            role="status"
-          >
-            <div className="callout-header">
-              {isCorrect ? (
-                <CheckCircle2 size={18} style={{ color: 'var(--status-success)' }} aria-hidden="true" />
-              ) : (
-                <XCircle size={18} style={{ color: 'var(--status-danger)' }} aria-hidden="true" />
-              )}
-              <span className="callout-title">
-                {isCorrect ? 'Bonne réponse !' : 'Réponse incorrecte — Explication du cours'}
+                Question {safeIdx + 1} / {pool.length}
               </span>
+              <div className="row-wrap" style={{ gap: 'var(--space-1)' }}>
+                <ChapterBadge chapterId={question.chapterId} compact />
+                <span className="pill-badge">{QUESTION_TYPE_LABELS[question.type]}</span>
+                <span className="pill-badge" data-tone={DIFFICULTY_TONES[question.difficulty]}>
+                  {DIFFICULTY_LABELS[question.difficulty]}
+                </span>
+                {question.slideRef && (
+                  <span className="section-slide-ref">{question.slideRef}</span>
+                )}
+              </div>
             </div>
-            <div className="callout-body">
-              <RichText text={question.explanation} as="p" />
+            <progress
+              className="progress-bar"
+              value={progressPct}
+              max={100}
+              aria-label={`Question ${safeIdx + 1} sur ${pool.length}`}
+            />
+          </div>
+
+          {/* Énoncé */}
+          <div className="stack-md">
+            <div className="quiz-prompt-heading">
+              <RichText text={question.prompt} as="div" />
+            </div>
+
+            {question.codeSnippet && (
+              <CodeBlock
+                language={question.codeSnippet.language}
+                title="Extrait fourni"
+                code={question.codeSnippet.code}
+              />
+            )}
+          </div>
+
+          {/* 4 cartes de réponse A, B, C, D */}
+          <div className="quiz-options" role="group" aria-label="Choix de réponse">
+            {question.options.map((opt, oIdx) => {
+              let state: 'selected' | 'correct' | 'wrong' | undefined;
+              if (answered) {
+                if (oIdx === question.correctIndex) state = 'correct';
+                else if (oIdx === selectedOpt) state = 'wrong';
+              }
+
+              return (
+                <button
+                  key={oIdx}
+                  type="button"
+                  className="quiz-option-btn"
+                  data-state={state}
+                  disabled={answered}
+                  aria-pressed={selectedOpt === oIdx}
+                  onClick={() => onSelectOpt(question, oIdx)}
+                >
+                  <span className="quiz-option-key" aria-hidden="true">
+                    {keyLabels[oIdx] ?? oIdx + 1}
+                  </span>
+                  <span>
+                    <RichText text={opt} />
+                  </span>
+                  <span aria-hidden="true">
+                    {answered && oIdx === question.correctIndex && (
+                      <CheckCircle2 size={20} style={{ color: 'var(--status-success)' }} />
+                    )}
+                    {answered && oIdx === selectedOpt && oIdx !== question.correctIndex && (
+                      <XCircle size={20} style={{ color: 'var(--status-danger)' }} />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Boîte d'explication pédagogique inline (Stitch) */}
+          {answered && (
+            <div
+              className="quiz-explanation-box"
+              data-correct={isCorrect ? 'true' : 'false'}
+              role="status"
+            >
+              <GraduationCap
+                size={20}
+                style={{
+                  flexShrink: 0,
+                  marginBlockStart: '0.15rem',
+                  color: isCorrect ? 'var(--status-success)' : 'var(--accent-terracotta)',
+                }}
+                aria-hidden="true"
+              />
+              <div className="stack-sm" style={{ gap: '0.25rem' }}>
+                <p style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>
+                  {isCorrect
+                    ? 'Bonne réponse — Explication du cours'
+                    : 'Réponse incorrecte — Explication du cours'}
+                </p>
+                <div style={{ fontSize: 'var(--text-sm)', lineHeight: 1.55 }}>
+                  <RichText text={question.explanation} as="p" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Pied Précédente / Suivante */}
+          <footer
+            className="row-wrap"
+            style={{
+              justifyContent: 'space-between',
+              paddingBlockStart: 'var(--space-4)',
+              borderBlockStart: '1px solid var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={safeIdx === 0}
+              onClick={() => onJump(Math.max(0, safeIdx - 1))}
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span>Précédente</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={safeIdx >= pool.length - 1}
+              onClick={() => onJump(Math.min(pool.length - 1, safeIdx + 1))}
+            >
+              <span>Suivante</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </footer>
+        </article>
+
+        {/* Panneau latéral (4 cols) — Session en cours + Accès Examen Blanc (Stitch) */}
+        <aside className="quiz-session-panel" aria-label="Statut de la session">
+          <div className="card stack-md">
+            <h2 style={{ fontFamily: 'var(--font-sans)', fontSize: 'var(--text-base)', fontWeight: 600 }}>
+              {isMistakesMode ? 'Session de rattrapage' : 'Session en cours'}
+            </h2>
+
+            {!isMistakesMode && (
+              <div className="session-stat-grid">
+                <div className="session-stat-tile">
+                  <span className="field-label">Score en direct</span>
+                  <span
+                    className="session-stat-value"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
+                    {sessionStats.score20 === '—' ? '—' : `${sessionStats.score20} / 20`}
+                  </span>
+                  <span className="text-secondary tabular-nums" style={{ fontSize: 'var(--text-xs)' }}>
+                    {sessionStats.correct} / {sessionStats.answered} validée
+                    {sessionStats.answered > 1 ? 's' : ''}
+                  </span>
+                </div>
+
+                <div className="session-stat-tile">
+                  <span className="field-label">Série en cours</span>
+                  <div className="row-wrap" style={{ gap: '0.35rem' }}>
+                    <Flame
+                      size={18}
+                      style={{ color: 'var(--accent-terracotta)' }}
+                      aria-hidden="true"
+                    />
+                    <span className="session-stat-value">{currentStreak}</span>
+                  </div>
+                  <span className="text-secondary tabular-nums" style={{ fontSize: 'var(--text-xs)' }}>
+                    Record : {bestStreak}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Grille de navigation rapide par numéro */}
+            <div className="stack-sm">
+              <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                <span className="field-label">
+                  Progression ({pool.length} question{pool.length > 1 ? 's' : ''})
+                </span>
+                {pool.length > NAV_WINDOW_SIZE && (
+                  <span className="text-muted mono" style={{ fontSize: 'var(--text-xs)' }}>
+                    {windowStart + 1}–{Math.min(windowStart + NAV_WINDOW_SIZE, pool.length)}
+                  </span>
+                )}
+              </div>
+
+              <div className="session-nav-grid" role="navigation" aria-label="Accès rapide aux questions">
+                {windowSlice.map((item, offset) => {
+                  const realIdx = windowStart + offset;
+                  const ans = answersMap[item.id];
+                  let dotState: 'correct' | 'wrong' | undefined;
+                  if (ans !== undefined) {
+                    dotState = ans === item.correctIndex ? 'correct' : 'wrong';
+                  }
+                  const isCurr = realIdx === safeIdx;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="session-q-dot"
+                      data-state={dotState}
+                      data-current={isCurr ? 'true' : undefined}
+                      aria-current={isCurr ? 'step' : undefined}
+                      aria-label={`Question ${realIdx + 1}`}
+                      onClick={() => onJump(realIdx)}
+                    >
+                      {realIdx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {pool.length > NAV_WINDOW_SIZE && (
+                <div className="row-wrap" style={{ justifyContent: 'space-between', marginBlockStart: '0.25rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={windowStart === 0}
+                    onClick={() => onJump(Math.max(0, windowStart - NAV_WINDOW_SIZE))}
+                  >
+                    <ArrowLeft size={13} aria-hidden="true" />
+                    <span>Lot préc.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={windowStart + NAV_WINDOW_SIZE >= pool.length}
+                    onClick={() =>
+                      onJump(Math.min(pool.length - 1, windowStart + NAV_WINDOW_SIZE))
+                    }
+                  >
+                    <span>Lot suiv.</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
-        )}
 
-        <div
-          className="row-wrap"
-          style={{
-            justifyContent: 'space-between',
-            paddingBlockStart: 'var(--space-3)',
-            borderBlockStart: '1px solid var(--border-subtle)',
-          }}
-        >
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={currentIdx === 0}
-            onClick={onPrev}
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Précédente</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={currentIdx >= totalCount - 1}
-            onClick={onNext}
-          >
-            <span>Suivante</span>
-            <ArrowRight size={14} aria-hidden="true" />
-          </button>
-        </div>
-      </article>
+          {/* Carte accès rapide Examen Blanc 25 min */}
+          <div className="card-subtle stack-md">
+            <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div className="stack-sm" style={{ gap: '0.2rem' }}>
+                <span
+                  style={{
+                    fontSize: 'var(--text-xs)',
+                    fontWeight: 600,
+                    color: 'var(--accent-terracotta)',
+                  }}
+                >
+                  Mode chronométré
+                </span>
+                <h3 style={{ fontFamily: 'var(--font-sans)', fontSize: 'var(--text-base)', fontWeight: 600 }}>
+                  Examen Blanc 25 min
+                </h3>
+              </div>
+              <Timer size={20} style={{ color: 'var(--accent-terracotta)' }} aria-hidden="true" />
+            </div>
+            <p className="text-secondary" style={{ fontSize: 'var(--text-xs)', lineHeight: 1.5 }}>
+              20 questions aléatoires réparties sur les 7 chapitres avec notation officielle sur /20.
+            </p>
+            <button
+              type="button"
+              className="btn btn-outline-primary"
+              style={{ inlineSize: '100%' }}
+              onClick={() => startMockExam('all')}
+            >
+              Démarrer l’Examen Blanc
+            </button>
+          </div>
+        </aside>
+      </div>
     );
   };
 
   return (
-    <div className="container">
+    <div className="container page-workspace">
+      {/* En-tête + Sélecteur segmenté des 3 modes (Stitch) */}
       <header className="view-header">
-        <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div className="stack-sm" style={{ maxInlineSize: '46rem' }}>
-            <div className="row-wrap">
-              <HelpCircle size={20} style={{ color: 'var(--accent-primary)' }} aria-hidden="true" />
-              <span className="pill-badge">{ALL_QUIZZES.length} questions réparties sur 7 chapitres</span>
-            </div>
-            <h1>Quiz interactif & Examen Blanc (/20)</h1>
-            <p className="text-secondary">
-              Vérifiez vos réflexes en mode Entraînement avec correction détaillée en KaTeX,
-              évaluez-vous en conditions d’examen chronométré ou liquidez vos erreurs ciblées.
-            </p>
-          </div>
+        <div className="stack-sm" style={{ gap: '0.25rem' }}>
+          <h1 style={{ fontSize: 'var(--text-2xl)' }}>Quiz interactif & Examen Blanc (/20)</h1>
+          <p className="text-secondary" style={{ fontSize: 'var(--text-sm)' }}>
+            Évaluez votre maîtrise du cours de Synthèse d’Images par chapitre ou en conditions d’examen ({ALL_QUIZZES.length} questions).
+          </p>
+        </div>
+
+        <div className="mode-tabs" role="tablist" aria-label="Modes du module Quiz">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'training'}
+            className="mode-tab"
+            onClick={() => setMode('training')}
+          >
+            Entraînement
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'exam'}
+            className="mode-tab"
+            onClick={() => setMode('exam')}
+          >
+            Examen Blanc (/20)
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'mistakes'}
+            className="mode-tab tabular-nums"
+            onClick={() => setMode('mistakes')}
+          >
+            Révision des erreurs · {totalWrongCount}
+          </button>
         </div>
       </header>
 
-      {/* Sélecteur des 3 modes */}
-      <div className="mode-tabs" role="tablist" aria-label="Modes du module Quiz">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'training'}
-          className="mode-tab"
-          onClick={() => setMode('training')}
-        >
-          <HelpCircle size={15} aria-hidden="true" />
-          <span>Entraînement</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'exam'}
-          className="mode-tab"
-          onClick={() => setMode('exam')}
-        >
-          <Award size={15} aria-hidden="true" />
-          <span>Examen Blanc (/20)</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'mistakes'}
-          className="mode-tab"
-          onClick={() => setMode('mistakes')}
-        >
-          <AlertTriangle size={15} aria-hidden="true" />
-          <span>Révision des erreurs</span>
-          <span
-            className="pill-badge tabular-nums"
-            data-tone={totalWrongCount > 0 ? 'danger' : 'success'}
-          >
-            {totalWrongCount}
-          </span>
-        </button>
-      </div>
-
       {/* MODE 1 : ENTRAÎNEMENT */}
       {mode === 'training' && (
-        <section aria-label="Mode Entraînement">
+        <section className="stack-lg" aria-label="Mode Entraînement">
           <div className="filters-bar">
-            <div className="field-group">
-              <label htmlFor="quiz-filter-chapter" className="field-label">
-                Chapitre
+            <div className="filter-inline-group">
+              <label className="field-inline" htmlFor="quiz-filter-chapter">
+                <span className="field-label">Chapitre</span>
+                <select
+                  id="quiz-filter-chapter"
+                  className="field-select"
+                  value={chapterFilter}
+                  onChange={(e) => {
+                    setChapterFilter(e.target.value as 'all' | ChapterId);
+                    setTrainingIndex(0);
+                  }}
+                >
+                  <option value="all">Tous les chapitres</option>
+                  {CHAPTER_STATIC_LIST.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      {getChapterLabel(ch.id, CHAPTERS)}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <select
-                id="quiz-filter-chapter"
-                className="field-select"
-                value={chapterFilter}
-                onChange={(e) => {
-                  setChapterFilter(e.target.value as 'all' | ChapterId);
-                  setTrainingIndex(0);
-                  setTrainingSelectedOption(null);
-                }}
-              >
-                <option value="all">Tous les chapitres</option>
-                {CHAPTER_STATIC_LIST.map((ch) => (
-                  <option key={ch.id} value={ch.id}>
-                    {getChapterLabel(ch.id, CHAPTERS)}
-                  </option>
-                ))}
-              </select>
-            </div>
 
-            <div className="field-group">
-              <label htmlFor="quiz-filter-diff" className="field-label">
-                Difficulté
+              <label className="field-inline" htmlFor="quiz-filter-diff">
+                <span className="field-label">Difficulté</span>
+                <select
+                  id="quiz-filter-diff"
+                  className="field-select"
+                  value={difficultyFilter}
+                  onChange={(e) => {
+                    setDifficultyFilter(e.target.value as 'all' | DifficultyLevel);
+                    setTrainingIndex(0);
+                  }}
+                >
+                  <option value="all">Toutes</option>
+                  <option value="facile">Facile</option>
+                  <option value="moyen">Moyen</option>
+                  <option value="difficile">Difficile</option>
+                </select>
               </label>
-              <select
-                id="quiz-filter-diff"
-                className="field-select"
-                value={difficultyFilter}
-                onChange={(e) => {
-                  setDifficultyFilter(e.target.value as 'all' | DifficultyLevel);
-                  setTrainingIndex(0);
-                  setTrainingSelectedOption(null);
-                }}
-              >
-                <option value="all">Toutes</option>
-                <option value="facile">Facile</option>
-                <option value="moyen">Moyen</option>
-                <option value="difficile">Difficile</option>
-              </select>
-            </div>
 
-            <div className="field-group">
-              <label htmlFor="quiz-filter-type" className="field-label">
-                Type
+              <label className="field-inline" htmlFor="quiz-filter-type">
+                <span className="field-label">Type</span>
+                <select
+                  id="quiz-filter-type"
+                  className="field-select"
+                  value={typeFilter}
+                  onChange={(e) => {
+                    setTypeFilter(e.target.value as QuestionTypeFilter);
+                    setTrainingIndex(0);
+                  }}
+                >
+                  <option value="all">Tous</option>
+                  <option value="mcq">QCM (4 choix)</option>
+                  <option value="true-false">Vrai / Faux</option>
+                  <option value="calculation">Calcul</option>
+                </select>
               </label>
-              <select
-                id="quiz-filter-type"
-                className="field-select"
-                value={typeFilter}
-                onChange={(e) => {
-                  setTypeFilter(e.target.value as QuestionTypeFilter);
-                  setTrainingIndex(0);
-                  setTrainingSelectedOption(null);
-                }}
-              >
-                <option value="all">Tous les types</option>
-                <option value="mcq">QCM (4 choix)</option>
-                <option value="true-false">Vrai / Faux</option>
-                <option value="calculation">Calcul</option>
-              </select>
             </div>
 
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              style={{ marginInlineStart: 'auto' }}
               onClick={() => {
                 setTrainingShuffleSeed((s) => s + 1);
                 setTrainingIndex(0);
-                setTrainingSelectedOption(null);
-                announce('Questions mélangées.');
+                setSessionAnswers({});
+                setCurrentStreak(0);
+                announce('Questions mélangées et nouvelle session démarrée.');
               }}
             >
-              <Shuffle size={14} aria-hidden="true" />
+              <Shuffle size={15} aria-hidden="true" />
               <span>Mélanger</span>
             </button>
           </div>
@@ -588,48 +739,43 @@ export function QuizView() {
           {trainingPool.length === 0 ? (
             <div className="empty-state">
               <HelpCircle size={28} className="text-muted" aria-hidden="true" />
-              <h2 style={{ fontSize: 'var(--text-xl)' }}>
-                {ALL_QUIZZES.length === 0
-                  ? 'Questions de quiz en cours d’assemblage'
-                  : 'Aucune question pour cette combinaison de filtres'}
+              <h2 style={{ fontSize: 'var(--text-lg)' }}>
+                Aucune question pour cette combinaison de filtres
               </h2>
               <p className="text-secondary" style={{ fontSize: 'var(--text-sm)' }}>
-                {ALL_QUIZZES.length === 0
-                  ? 'Les 140 questions (20 par chapitre) seront disponibles dès le chargement des données.'
-                  : 'Élargissez un filtre pour reprendre l’entraînement.'}
+                Élargissez un filtre pour reprendre l’entraînement.
               </p>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setChapterFilter('all');
+                  setDifficultyFilter('all');
+                  setTypeFilter('all');
+                }}
+              >
+                Réinitialiser les filtres
+              </button>
             </div>
           ) : (
-            <div className="stack-md">
-              <div style={{ maxInlineSize: '54rem' }}>
-                <ProgressBar
-                  value={trainingIndex + 1}
-                  max={trainingPool.length}
-                  label="Progression dans la série"
-                />
-              </div>
-              {renderInteractiveQuestion(
-                trainingPool[trainingIndex],
-                trainingIndex,
-                trainingPool.length,
-                trainingSelectedOption,
-                (optIdx) => {
-                  const q = trainingPool[trainingIndex];
-                  setTrainingSelectedOption(optIdx);
-                  const ok = optIdx === q.correctIndex;
-                  recordQuizAnswer(q.id, ok);
-                  announce(ok ? 'Bonne réponse !' : 'Réponse incorrecte.');
-                },
-                () => {
-                  setTrainingIndex((i) => Math.max(0, i - 1));
-                  setTrainingSelectedOption(null);
-                },
-                () => {
-                  setTrainingIndex((i) => Math.min(trainingPool.length - 1, i + 1));
-                  setTrainingSelectedOption(null);
-                },
-              )}
-            </div>
+            renderInteractiveWorkspace(
+              trainingPool,
+              trainingIndex,
+              sessionAnswers,
+              (q, optIdx) => {
+                setSessionAnswers((prev) => ({ ...prev, [q.id]: optIdx }));
+                const ok = optIdx === q.correctIndex;
+                recordQuizAnswer(q.id, ok);
+                setCurrentStreak((prev) => {
+                  const next = ok ? prev + 1 : 0;
+                  setBestStreak((b) => Math.max(b, next));
+                  return next;
+                });
+                announce(ok ? 'Bonne réponse !' : 'Réponse incorrecte.');
+              },
+              (nextIdx) => setTrainingIndex(nextIdx),
+              false,
+            )
           )}
         </section>
       )}
@@ -639,16 +785,27 @@ export function QuizView() {
         <section aria-label="Mode Examen Blanc chronométré">
           {examPhase === 'setup' && (
             <div className="stack-lg">
-              <div className="card stack-md" style={{ maxInlineSize: '46rem' }}>
-                <h2 style={{ fontSize: 'var(--text-2xl)' }}>Préparer votre Examen Blanc (/20)</h2>
-                <p className="text-secondary">
-                  L’épreuve simule un contrôle complet du module SIM : <strong>20 questions</strong>{' '}
-                  tirées de façon équilibrée (stratifiées sur les 7 chapitres),{' '}
-                  <strong>25 minutes chronométrées</strong>, navigation libre entre les questions et
-                  bilan détaillé par chapitre à la soumission.
+              <div className="card stack-md" style={{ maxInlineSize: '48rem' }}>
+                <div className="stack-sm" style={{ gap: '0.35rem' }}>
+                  <span
+                    style={{
+                      fontSize: 'var(--text-xs)',
+                      fontWeight: 600,
+                      color: 'var(--accent-terracotta)',
+                    }}
+                  >
+                    Simulation officielle · 25 minutes
+                  </span>
+                  <h2 style={{ fontSize: 'var(--text-xl)' }}>Préparer votre Examen Blanc (/20)</h2>
+                </div>
+                <p className="text-secondary" style={{ fontSize: 'var(--text-sm)' }}>
+                  L’épreuve tire <strong>20 questions</strong> équilibrées sur les 7 chapitres (ou
+                  ciblées sur un chapitre), avec chronomètre de <strong>25 minutes</strong>,
+                  navigation libre entre les questions et bilan détaillé par chapitre à la
+                  soumission.
                 </p>
 
-                <div className="field-group" style={{ maxInlineSize: '22rem' }}>
+                <div className="field-group" style={{ maxInlineSize: '24rem' }}>
                   <label htmlFor="exam-scope-select" className="field-label">
                     Périmètre de l’examen
                   </label>
@@ -672,24 +829,19 @@ export function QuizView() {
                     type="button"
                     className="btn btn-primary"
                     disabled={ALL_QUIZZES.length === 0}
-                    onClick={startMockExam}
+                    onClick={() => startMockExam()}
                   >
                     <Play size={16} aria-hidden="true" />
                     <span>Démarrer l’examen blanc (25 min)</span>
                   </button>
-                  {ALL_QUIZZES.length === 0 && (
-                    <span className="text-muted" style={{ fontSize: 'var(--text-xs)' }}>
-                      En attente des données de quiz.
-                    </span>
-                  )}
                 </div>
               </div>
 
               {progress.mockExamHistory.length > 0 && (
                 <div className="stack-sm">
-                  <h3 style={{ fontSize: 'var(--text-xl)' }}>Vos examens blancs précédents</h3>
+                  <h3 style={{ fontSize: 'var(--text-lg)' }}>Historique des examens blancs</h3>
                   <ResponsiveTable
-                    caption="Historique des examens blancs enregistrés localement"
+                    caption="Examens blancs enregistrés localement"
                     headers={['Date', 'Note /20', 'Réussite', 'Durée']}
                     rows={progress.mockExamHistory.slice(0, 8).map((rec) => [
                       formatShortDate(rec.dateIso),
@@ -703,87 +855,43 @@ export function QuizView() {
             </div>
           )}
 
-          {examPhase === 'running' && examQuestions.length > 0 && (
-            <div className="stack-md">
-              {/* Bandeau chronomètre + bouton soumettre */}
-              <div
-                className="card row-wrap"
-                style={{ justifyContent: 'space-between', padding: 'var(--space-4)' }}
-              >
-                <div className="row-wrap" style={{ gap: 'var(--space-4)' }}>
-                  <div
-                    className="exam-timer"
-                    data-urgent={examSecondsLeft <= 180 ? 'true' : undefined}
-                    role="timer"
-                    aria-label={`Temps restant : ${formatTimerMMSS(examSecondsLeft)}`}
-                  >
-                    <Clock size={17} aria-hidden="true" />
-                    <span>{formatTimerMMSS(examSecondsLeft)}</span>
+          {examPhase === 'running' && examQuestions.length > 0 && (() => {
+            const q = examQuestions[examCurrentIdx];
+            const chosen = examAnswers[q.id];
+            const keyLabels = q.type === 'true-false' ? ['V', 'F'] : OPTION_LETTERS;
+            const answeredCount = Object.keys(examAnswers).length;
+
+            return (
+              <div className="quiz-workspace-grid">
+                <article className="quiz-stage-card" aria-label="Question d'examen en cours">
+                  <div className="stack-sm">
+                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                      <span
+                        className="tabular-nums"
+                        style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}
+                      >
+                        Question {examCurrentIdx + 1} / {examQuestions.length}
+                      </span>
+                      <div className="row-wrap" style={{ gap: 'var(--space-1)' }}>
+                        <ChapterBadge chapterId={q.chapterId} compact />
+                        <span className="pill-badge">{QUESTION_TYPE_LABELS[q.type]}</span>
+                        <span className="pill-badge" data-tone={DIFFICULTY_TONES[q.difficulty]}>
+                          {DIFFICULTY_LABELS[q.difficulty]}
+                        </span>
+                      </div>
+                    </div>
+                    <progress
+                      className="progress-bar"
+                      value={answeredCount}
+                      max={examQuestions.length}
+                      aria-label={`${answeredCount} questions répondues sur ${examQuestions.length}`}
+                    />
                   </div>
 
-                  <span className="text-secondary tabular-nums" style={{ fontSize: 'var(--text-sm)' }}>
-                    Répondues : <strong>{Object.keys(examAnswers).length}</strong> /{' '}
-                    {examQuestions.length}
-                  </span>
-                </div>
-
-                <button type="button" className="btn btn-primary" onClick={submitMockExam}>
-                  Terminer et corriger l’examen
-                </button>
-              </div>
-
-              {/* Grille de navigation rapide 1..20 */}
-              <div className="card" style={{ padding: 'var(--space-4)' }}>
-                <div className="field-label" style={{ marginBlockEnd: 'var(--space-2)' }}>
-                  Navigation rapide entre les questions
-                </div>
-                <div className="exam-grid-nav" role="navigation" aria-label="Numéros des questions">
-                  {examQuestions.map((q, idx) => {
-                    const isAnswered = examAnswers[q.id] !== undefined;
-                    const isCurrent = idx === examCurrentIdx;
-                    return (
-                      <button
-                        key={q.id}
-                        type="button"
-                        className="exam-q-pill"
-                        data-answered={isAnswered ? 'true' : undefined}
-                        data-current={isCurrent ? 'true' : undefined}
-                        aria-current={isCurrent ? 'step' : undefined}
-                        aria-label={`Question ${idx + 1}${isAnswered ? ' (répondue)' : ' (sans réponse)'}`}
-                        onClick={() => setExamCurrentIdx(idx)}
-                      >
-                        {idx + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Question active de l'examen */}
-              {(() => {
-                const q = examQuestions[examCurrentIdx];
-                const chosen = examAnswers[q.id];
-                const keyLabels = q.type === 'true-false' ? ['V', 'F'] : OPTION_LETTERS;
-
-                return (
-                  <article className="quiz-card stack-md">
-                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                      <div className="row-wrap">
-                        <span className="pill-badge mono tabular-nums">
-                          Question {examCurrentIdx + 1} / {examQuestions.length}
-                        </span>
-                        <ChapterBadge chapterId={q.chapterId} />
-                        <span className="pill-badge">{QUESTION_TYPE_LABELS[q.type]}</span>
-                      </div>
-                      <span className="pill-badge" data-tone={DIFFICULTY_TONES[q.difficulty]}>
-                        {DIFFICULTY_LABELS[q.difficulty]}
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: 'var(--text-lg)', fontWeight: 550 }}>
+                  <div className="stack-md">
+                    <div className="quiz-prompt-heading">
                       <RichText text={q.prompt} as="div" />
                     </div>
-
                     {q.codeSnippet && (
                       <CodeBlock
                         language={q.codeSnippet.language}
@@ -791,96 +899,147 @@ export function QuizView() {
                         code={q.codeSnippet.code}
                       />
                     )}
+                  </div>
 
-                    <div className="quiz-options" role="radiogroup" aria-label="Choix de réponse">
-                      {q.options.map((opt, oIdx) => {
-                        const isSelected = chosen === oIdx;
-                        return (
-                          <button
-                            key={oIdx}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            className="quiz-option-btn"
-                            data-state={isSelected ? 'selected' : undefined}
-                            onClick={() =>
-                              setExamAnswers((prev) => ({
-                                ...prev,
-                                [q.id]: oIdx,
-                              }))
-                            }
-                          >
-                            <span className="quiz-option-key" aria-hidden="true">
-                              {keyLabels[oIdx] ?? oIdx + 1}
-                            </span>
-                            <span>
-                              <RichText text={opt} />
-                            </span>
-                            <span />
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div
-                      className="row-wrap"
-                      style={{
-                        justifyContent: 'space-between',
-                        paddingBlockStart: 'var(--space-3)',
-                        borderBlockStart: '1px solid var(--border-subtle)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={examCurrentIdx === 0}
-                        onClick={() => setExamCurrentIdx((i) => Math.max(0, i - 1))}
-                      >
-                        <ArrowLeft size={14} aria-hidden="true" />
-                        <span>Précédente</span>
-                      </button>
-
-                      {examCurrentIdx < examQuestions.length - 1 ? (
+                  <div className="quiz-options" role="radiogroup" aria-label="Choix de réponse">
+                    {q.options.map((opt, oIdx) => {
+                      const isSelected = chosen === oIdx;
+                      return (
                         <button
+                          key={oIdx}
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          role="radio"
+                          aria-checked={isSelected}
+                          className="quiz-option-btn"
+                          data-state={isSelected ? 'selected' : undefined}
                           onClick={() =>
-                            setExamCurrentIdx((i) => Math.min(examQuestions.length - 1, i + 1))
+                            setExamAnswers((prev) => ({
+                              ...prev,
+                              [q.id]: oIdx,
+                            }))
                           }
                         >
-                          <span>Suivante</span>
-                          <ArrowRight size={14} aria-hidden="true" />
+                          <span className="quiz-option-key" aria-hidden="true">
+                            {keyLabels[oIdx] ?? oIdx + 1}
+                          </span>
+                          <span>
+                            <RichText text={opt} />
+                          </span>
+                          <span />
                         </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={submitMockExam}
-                        >
-                          Terminer et corriger
-                        </button>
-                      )}
+                      );
+                    })}
+                  </div>
+
+                  <footer
+                    className="row-wrap"
+                    style={{
+                      justifyContent: 'space-between',
+                      paddingBlockStart: 'var(--space-4)',
+                      borderBlockStart: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={examCurrentIdx === 0}
+                      onClick={() => setExamCurrentIdx((i) => Math.max(0, i - 1))}
+                    >
+                      <ArrowLeft size={16} aria-hidden="true" />
+                      <span>Précédente</span>
+                    </button>
+
+                    {examCurrentIdx < examQuestions.length - 1 ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() =>
+                          setExamCurrentIdx((i) => Math.min(examQuestions.length - 1, i + 1))
+                        }
+                      >
+                        <span>Suivante</span>
+                        <ArrowRight size={16} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <button type="button" className="btn btn-primary" onClick={submitMockExam}>
+                        Terminer et corriger
+                      </button>
+                    )}
+                  </footer>
+                </article>
+
+                <aside className="quiz-session-panel" aria-label="Chronomètre et navigation d'examen">
+                  <div className="card stack-md">
+                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                      <div
+                        className="exam-timer"
+                        data-urgent={examSecondsLeft <= 180 ? 'true' : undefined}
+                        role="timer"
+                        aria-label={`Temps restant : ${formatTimerMMSS(examSecondsLeft)}`}
+                      >
+                        <Clock size={16} aria-hidden="true" />
+                        <span>{formatTimerMMSS(examSecondsLeft)}</span>
+                      </div>
+                      <span className="text-secondary tabular-nums" style={{ fontSize: 'var(--text-xs)' }}>
+                        <strong>{answeredCount}</strong> / {examQuestions.length}
+                      </span>
                     </div>
-                  </article>
-                );
-              })()}
-            </div>
-          )}
+
+                    <div className="stack-sm">
+                      <span className="field-label">Grille de l’épreuve (1–{examQuestions.length})</span>
+                      <div className="session-nav-grid" role="navigation" aria-label="Numéros des questions">
+                        {examQuestions.map((item, idx) => {
+                          const isAnswered = examAnswers[item.id] !== undefined;
+                          const isCurrent = idx === examCurrentIdx;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className="session-q-dot"
+                              data-state={isAnswered ? 'answered' : undefined}
+                              data-current={isCurrent ? 'true' : undefined}
+                              aria-current={isCurrent ? 'step' : undefined}
+                              aria-label={`Question ${idx + 1}${isAnswered ? ' (répondue)' : ''}`}
+                              onClick={() => setExamCurrentIdx(idx)}
+                            >
+                              {idx + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ inlineSize: '100%' }}
+                      onClick={submitMockExam}
+                    >
+                      Terminer et corriger l’examen
+                    </button>
+                  </div>
+                </aside>
+              </div>
+            );
+          })()}
 
           {examPhase === 'finished' && latestExamReport && (
             <div className="stack-lg">
               <div className="card stack-md">
                 <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <div className="stack-sm" style={{ gap: '0.2rem' }}>
-                    <span className="pill-badge" data-tone={latestExamReport.scoreOver20 >= 10 ? 'success' : 'danger'}>
+                  <div className="stack-sm" style={{ gap: '0.25rem' }}>
+                    <span
+                      className="pill-badge"
+                      data-tone={latestExamReport.scoreOver20 >= 10 ? 'success' : 'danger'}
+                    >
                       Bilan de votre examen blanc
                     </span>
                     <h2 className="tabular-nums" style={{ fontSize: 'var(--text-3xl)' }}>
                       Note : {latestExamReport.scoreOver20} / 20
                     </h2>
-                    <p className="text-secondary">
-                      {latestExamReport.correctCount} bonne{latestExamReport.correctCount > 1 ? 's' : ''} réponse
-                      {latestExamReport.correctCount > 1 ? 's' : ''} sur{' '}
+                    <p className="text-secondary" style={{ fontSize: 'var(--text-sm)' }}>
+                      {latestExamReport.correctCount} bonne{latestExamReport.correctCount > 1 ? 's' : ''}{' '}
+                      réponse{latestExamReport.correctCount > 1 ? 's' : ''} sur{' '}
                       {latestExamReport.totalQuestions} · Temps utilisé :{' '}
                       <span className="mono tabular-nums">
                         {formatTimerMMSS(latestExamReport.durationSeconds)}
@@ -889,7 +1048,7 @@ export function QuizView() {
                   </div>
 
                   <div className="row-wrap">
-                    <button type="button" className="btn btn-primary" onClick={startMockExam}>
+                    <button type="button" className="btn btn-primary" onClick={() => startMockExam()}>
                       <RefreshCw size={15} aria-hidden="true" />
                       <span>Nouvel examen blanc</span>
                     </button>
@@ -904,7 +1063,6 @@ export function QuizView() {
                 </div>
               </div>
 
-              {/* Tableau bilan par chapitre */}
               <ResponsiveTable
                 caption="Bilan détaillé par chapitre"
                 headers={['Chapitre', 'Bonnes réponses', 'Réussite', 'Diagnostic']}
@@ -913,7 +1071,11 @@ export function QuizView() {
                     const stat = latestExamReport.perChapter[ch.id]!;
                     const pct = Math.round((stat.correct / stat.total) * 100);
                     const verdict =
-                      pct >= 80 ? 'Point fort' : pct >= 50 ? 'Moyen — à consolider' : 'Prioritaire à revoir';
+                      pct >= 80
+                        ? 'Point fort'
+                        : pct >= 50
+                          ? 'Moyen — à consolider'
+                          : 'Prioritaire à revoir';
                     return [
                       getChapterLabel(ch.id, CHAPTERS),
                       `${stat.correct} / ${stat.total}`,
@@ -924,7 +1086,6 @@ export function QuizView() {
                 )}
               />
 
-              {/* Correction complète question par question */}
               <div className="stack-md">
                 <h3 style={{ fontSize: 'var(--text-xl)' }}>Correction détaillée des questions</h3>
                 {examQuestions.map((q, idx) => {
@@ -972,12 +1133,10 @@ export function QuizView() {
 
       {/* MODE 3 : RÉVISION DES ERREURS */}
       {mode === 'mistakes' && (
-        <section aria-label="Mode Révision des erreurs">
+        <section className="stack-lg" aria-label="Mode Révision des erreurs">
           <div className="filters-bar">
-            <div className="field-group">
-              <label htmlFor="mistakes-chapter-filter" className="field-label">
-                Filtrer par chapitre
-              </label>
+            <label className="field-inline" htmlFor="mistakes-chapter-filter">
+              <span className="field-label">Chapitre</span>
               <select
                 id="mistakes-chapter-filter"
                 className="field-select"
@@ -991,27 +1150,22 @@ export function QuizView() {
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
 
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ marginInlineStart: 'auto' }}
-              onClick={refreshMistakeSession}
-            >
+            <button type="button" className="btn btn-secondary btn-sm" onClick={refreshMistakeSession}>
               <RefreshCw size={14} aria-hidden="true" />
-              <span>Actualiser les erreurs ({currentMistakeQuestions.length})</span>
+              <span>Actualiser ({currentMistakeQuestions.length})</span>
             </button>
           </div>
 
           {mistakePool.length === 0 ? (
             <div className="empty-state">
               <CheckCircle2
-                size={34}
+                size={32}
                 style={{ color: 'var(--status-success)' }}
                 aria-hidden="true"
               />
-              <h2 style={{ fontSize: 'var(--text-xl)' }}>Zéro erreur en attente !</h2>
+              <h2 style={{ fontSize: 'var(--text-lg)' }}>Zéro erreur en attente !</h2>
               <p className="text-secondary" style={{ maxInlineSize: '34rem', fontSize: 'var(--text-sm)' }}>
                 Toutes les questions auxquelles vous avez répondu dans ce périmètre sont maîtrisées.
                 Continuez en mode Entraînement ou tentez un Examen Blanc (/20).
@@ -1025,33 +1179,23 @@ export function QuizView() {
               </button>
             </div>
           ) : (
-            <div className="stack-md">
-              {renderInteractiveQuestion(
-                mistakePool[Math.min(mistakeIndex, mistakePool.length - 1)],
-                Math.min(mistakeIndex, mistakePool.length - 1),
-                mistakePool.length,
-                mistakeSelectedOption,
-                (optIdx) => {
-                  const q = mistakePool[Math.min(mistakeIndex, mistakePool.length - 1)];
-                  setMistakeSelectedOption(optIdx);
-                  const ok = optIdx === q.correctIndex;
-                  recordQuizAnswer(q.id, ok);
-                  announce(
-                    ok
-                      ? 'Bravo, erreur corrigée !'
-                      : 'Encore incorrecte — relisez l’explication ci-dessous.',
-                  );
-                },
-                () => {
-                  setMistakeIndex((i) => Math.max(0, i - 1));
-                  setMistakeSelectedOption(null);
-                },
-                () => {
-                  setMistakeIndex((i) => Math.min(mistakePool.length - 1, i + 1));
-                  setMistakeSelectedOption(null);
-                },
-              )}
-            </div>
+            renderInteractiveWorkspace(
+              mistakePool,
+              mistakeIndex,
+              mistakeAnswers,
+              (q, optIdx) => {
+                setMistakeAnswers((prev) => ({ ...prev, [q.id]: optIdx }));
+                const ok = optIdx === q.correctIndex;
+                recordQuizAnswer(q.id, ok);
+                announce(
+                  ok
+                    ? 'Bravo, erreur corrigée !'
+                    : 'Encore incorrecte — relisez l’explication ci-dessous.',
+                );
+              },
+              (nextIdx) => setMistakeIndex(nextIdx),
+              true,
+            )
           )}
         </section>
       )}

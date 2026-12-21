@@ -16,14 +16,12 @@ import type {
   ExerciseCategory,
   ExerciseMasteryStatus,
 } from '../types/course';
-import { CHAPTERS } from '../data/chapters';
 import { ALL_EXERCISES } from '../data/exercises';
 import {
   CHAPTER_STATIC_LIST,
   DIFFICULTY_LABELS,
   DIFFICULTY_TONES,
   EXERCISE_CATEGORIES,
-  getChapterLabel,
   MASTERY_LABELS,
 } from '../utils/courseHelpers';
 import { useRouter } from '../hooks/useRouter';
@@ -40,6 +38,8 @@ import {
   ExpandCollapseAllButton,
 } from '../components/ui/DisclosureAccordion';
 import { ProgressBar } from '../components/ui/ProgressBar';
+
+const PAGE_STEP = 12;
 
 interface ExerciseCardProps {
   exercise: CourseExercise;
@@ -64,7 +64,6 @@ function ExerciseCard({
     setIsDirty(false);
   }, [savedDraft, exercise.id]);
 
-  // Sauvegarde automatique avec debounce (400 ms)
   useEffect(() => {
     if (!isDirty) return;
     const timer = window.setTimeout(() => {
@@ -80,11 +79,11 @@ function ExerciseCard({
     <article id={exercise.id} className="exercise-card">
       <header className="exercise-card-header">
         <div className="stack-sm" style={{ gap: '0.35rem', flex: '1 1 20rem' }}>
-          <div className="row-wrap">
-            <span className="pill-badge mono" style={{ fontWeight: 700 }}>
+          <div className="row-wrap" style={{ gap: 'var(--space-1)' }}>
+            <span className="pill-badge mono" style={{ fontWeight: 600 }}>
               Ex. {exercise.number}
             </span>
-            <ChapterBadge chapterId={exercise.chapterId} />
+            <ChapterBadge chapterId={exercise.chapterId} compact />
             <span className="pill-badge">{exercise.category}</span>
             <span className="pill-badge" data-tone={DIFFICULTY_TONES[exercise.difficulty]}>
               {DIFFICULTY_LABELS[exercise.difficulty]}
@@ -95,10 +94,14 @@ function ExerciseCard({
             </span>
             {exercise.slideRef && <span className="section-slide-ref">{exercise.slideRef}</span>}
           </div>
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>{exercise.title}</h2>
+          <h2 style={{ fontSize: 'var(--text-lg)' }}>{exercise.title}</h2>
         </div>
 
-        <div className="mastery-group" role="group" aria-label={`Auto-évaluation exercice ${exercise.number}`}>
+        <div
+          className="mastery-group"
+          role="group"
+          aria-label={`Auto-évaluation exercice ${exercise.number}`}
+        >
           {(['todo', 'review', 'mastered'] as ExerciseMasteryStatus[]).map((st) => {
             const active = status === st;
             const Icon =
@@ -120,7 +123,6 @@ function ExerciseCard({
         </div>
       </header>
 
-      {/* Énoncé */}
       <div className="stack-md">
         <RichText text={exercise.prompt} as="p" />
 
@@ -153,7 +155,6 @@ function ExerciseCard({
         )}
       </div>
 
-      {/* Brouillon étudiant persistant */}
       <div className="draft-box">
         <div className="draft-header">
           <label htmlFor={draftId} className="field-label">
@@ -164,7 +165,7 @@ function ExerciseCard({
               <Save size={12} aria-hidden="true" />
               <span>
                 {isDirty
-                  ? 'Enregistrement...'
+                  ? 'Enregistrement…'
                   : draft.trim()
                     ? 'Brouillon enregistré localement'
                     : 'Sauvegarde auto locale'}
@@ -190,7 +191,7 @@ function ExerciseCard({
         <textarea
           id={draftId}
           className="field-textarea"
-          placeholder="Notez ici vos étapes de calcul, matrices intermédiaires ou réponses avant d'ouvrir le corrigé..."
+          placeholder="Notez ici vos étapes de calcul, matrices intermédiaires ou réponses avant d'ouvrir le corrigé…"
           value={draft}
           onChange={(e) => {
             setDraft(e.target.value);
@@ -199,7 +200,6 @@ function ExerciseCard({
         />
       </div>
 
-      {/* Accordéons natifs non exclusifs : Indice + Corrigé détaillé */}
       <div>
         <DisclosureAccordion
           tone="hint"
@@ -220,7 +220,10 @@ function ExerciseCard({
           summary={
             <span className="row-wrap">
               <Sparkles size={15} aria-hidden="true" />
-              <span>Corrigé détaillé ({exercise.solution.length} étape{exercise.solution.length > 1 ? 's' : ''})</span>
+              <span>
+                Corrigé détaillé ({exercise.solution.length} étape
+                {exercise.solution.length > 1 ? 's' : ''})
+              </span>
             </span>
           }
         >
@@ -272,6 +275,7 @@ export function ExercisesView() {
       : 'all',
   );
   const [statusFilter, setStatusFilter] = useState<'all' | ExerciseMasteryStatus>('all');
+  const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
 
   useEffect(() => {
     const paramCh = searchParams.get('chapitre') as ChapterId | null;
@@ -284,6 +288,15 @@ export function ExercisesView() {
     }
   }, [searchParams]);
 
+  // Réinitialise la pagination au changement de filtre (sauf si ancre #ex-chX-YY présente)
+  useEffect(() => {
+    if (window.location.hash.startsWith('#ex-')) {
+      setVisibleCount(ALL_EXERCISES.length);
+    } else {
+      setVisibleCount(PAGE_STEP);
+    }
+  }, [chapterFilter, categoryFilter, statusFilter]);
+
   const filtered = useMemo(() => {
     return ALL_EXERCISES.filter((ex) => {
       if (chapterFilter !== 'all' && ex.chapterId !== chapterFilter) return false;
@@ -294,6 +307,11 @@ export function ExercisesView() {
     });
   }, [chapterFilter, categoryFilter, statusFilter, progress.exerciseStatus]);
 
+  const displayed = useMemo(
+    () => (chapterFilter === 'all' ? filtered.slice(0, visibleCount) : filtered),
+    [chapterFilter, filtered, visibleCount],
+  );
+
   const masteredCount = useMemo(
     () =>
       ALL_EXERCISES.filter((ex) => progress.exerciseStatus[ex.id] === 'mastered').length,
@@ -301,127 +319,119 @@ export function ExercisesView() {
   );
 
   return (
-    <div className="container">
+    <div className="container page-workspace">
       <header className="view-header">
-        <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div className="stack-sm" style={{ maxInlineSize: '46rem' }}>
-            <div className="row-wrap">
-              <PenTool size={20} style={{ color: 'var(--accent-primary)' }} aria-hidden="true" />
-              <span className="pill-badge">
-                {ALL_EXERCISES.length} exercices & questions de cours corrigés
-              </span>
-            </div>
-            <h1>Exercices & Questions de cours</h1>
-            <p className="text-secondary">
-              Entraînez-vous sur les démonstrations matricielles, traces d’algorithmes (Z-buffer,
-              BSP, Quadtree, Phong, Ray Tracing) et shaders GLSL. Utilisez le brouillon intégré
-              avant de dévoiler l’indice ou le corrigé détaillé.
-            </p>
+        <div className="stack-sm" style={{ gap: '0.25rem', maxInlineSize: '44rem' }}>
+          <div className="row-wrap" style={{ gap: 'var(--space-2)' }}>
+            <h1 style={{ fontSize: 'var(--text-2xl)' }}>Exercices & Questions de cours</h1>
+            <span className="pill-badge tabular-nums">
+              {ALL_EXERCISES.length} exercices corrigés
+            </span>
           </div>
+          <p className="text-secondary" style={{ fontSize: 'var(--text-sm)' }}>
+            Démonstrations matricielles, traces d’algorithmes (Z-buffer, BSP, Quadtree, Phong, Ray
+            Tracing) et shaders GLSL avec brouillon local, indice et corrigé pas à pas.
+          </p>
+        </div>
 
-          <div style={{ minInlineSize: '15rem' }}>
-            <ProgressBar
-              value={masteredCount}
-              max={ALL_EXERCISES.length || 63}
-              label="Exercices maîtrisés"
-              accentColor="var(--status-success)"
-            />
-          </div>
+        <div style={{ minInlineSize: '15rem' }}>
+          <ProgressBar
+            value={masteredCount}
+            max={ALL_EXERCISES.length || 63}
+            label="Exercices maîtrisés"
+            accentColor="var(--status-success)"
+          />
         </div>
       </header>
 
-      {/* Filtres & Contrôles Tout ouvrir / Tout fermer */}
-      <section className="filters-bar" aria-label="Filtres des exercices">
-        <div className="field-group">
-          <label htmlFor="ex-filter-chapter" className="field-label">
-            Chapitre
-          </label>
-          <select
-            id="ex-filter-chapter"
-            className="field-select"
-            value={chapterFilter}
-            onChange={(e) => setChapterFilter(e.target.value as 'all' | ChapterId)}
+      {/* Barre de filtres moderne avec pilules de chapitres (cohérente Stitch) */}
+      <section className="filters-bar-sticky" style={{ position: 'static' }} aria-label="Filtres des exercices">
+        <div className="chapter-pills-row" role="group" aria-label="Filtrer par chapitre">
+          <button
+            type="button"
+            className="chapter-pill"
+            aria-pressed={chapterFilter === 'all'}
+            onClick={() => setChapterFilter('all')}
           >
-            <option value="all">Tous les chapitres (7)</option>
-            {CHAPTER_STATIC_LIST.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {getChapterLabel(ch.id, CHAPTERS)}
-              </option>
-            ))}
-          </select>
+            Tous ({ALL_EXERCISES.length})
+          </button>
+          {CHAPTER_STATIC_LIST.map((ch) => (
+            <button
+              key={ch.id}
+              type="button"
+              className="chapter-pill"
+              aria-pressed={chapterFilter === ch.id}
+              onClick={() => setChapterFilter(ch.id)}
+            >
+              Ch. {ch.number}
+            </button>
+          ))}
         </div>
 
-        <div className="field-group">
-          <label htmlFor="ex-filter-category" className="field-label">
-            Catégorie
-          </label>
-          <select
-            id="ex-filter-category"
-            className="field-select"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value as 'all' | ExerciseCategory)}
-          >
-            <option value="all">Toutes les catégories</option>
-            {EXERCISE_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-        </div>
+        <div className="row-wrap" style={{ justifyContent: 'space-between', gap: 'var(--space-3)' }}>
+          <div className="filter-inline-group">
+            <label className="field-inline" htmlFor="ex-filter-category">
+              <span className="field-label">Catégorie</span>
+              <select
+                id="ex-filter-category"
+                className="field-select"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as 'all' | ExerciseCategory)}
+              >
+                <option value="all">Toutes les catégories</option>
+                {EXERCISE_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-        <div className="field-group">
-          <label htmlFor="ex-filter-status" className="field-label">
-            Mon avancement
-          </label>
-          <select
-            id="ex-filter-status"
-            className="field-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | ExerciseMasteryStatus)}
-          >
-            <option value="all">Tous les statuts</option>
-            <option value="todo">À faire</option>
-            <option value="review">À revoir</option>
-            <option value="mastered">Maîtrisé</option>
-          </select>
-        </div>
+            <label className="field-inline" htmlFor="ex-filter-status">
+              <span className="field-label">Avancement</span>
+              <select
+                id="ex-filter-status"
+                className="field-select"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | ExerciseMasteryStatus)}
+              >
+                <option value="all">Tous les statuts</option>
+                <option value="todo">À faire</option>
+                <option value="review">À revoir</option>
+                <option value="mastered">Maîtrisé</option>
+              </select>
+            </label>
+          </div>
 
-        <div className="row-wrap" style={{ marginInlineStart: 'auto' }}>
-          <ExpandCollapseAllButton
-            containerRef={listRef}
-            groupKey="ex-hint"
-            expandLabel="Ouvrir tous les indices"
-            collapseLabel="Fermer tous les indices"
-          />
-          <ExpandCollapseAllButton
-            containerRef={listRef}
-            groupKey="ex-solution"
-            expandLabel="Ouvrir tous les corrigés"
-            collapseLabel="Fermer tous les corrigés"
-          />
+          <div className="row-wrap">
+            <ExpandCollapseAllButton
+              containerRef={listRef}
+              groupKey="ex-hint"
+              expandLabel="Ouvrir les indices"
+              collapseLabel="Fermer les indices"
+            />
+            <ExpandCollapseAllButton
+              containerRef={listRef}
+              groupKey="ex-solution"
+              expandLabel="Ouvrir les corrigés"
+              collapseLabel="Fermer les corrigés"
+            />
+          </div>
         </div>
       </section>
 
-      <div
-        className="text-secondary tabular-nums"
-        style={{ fontSize: 'var(--text-xs)', marginBlockEnd: 'var(--space-4)' }}
-      >
-        {filtered.length} exercice{filtered.length > 1 ? 's' : ''} affiché{filtered.length > 1 ? 's' : ''}
+      <div className="text-secondary tabular-nums" style={{ fontSize: 'var(--text-xs)', fontWeight: 600 }}>
+        Affichage de {displayed.length} sur {filtered.length} exercice{filtered.length > 1 ? 's' : ''}
       </div>
 
       {filtered.length === 0 ? (
         <div className="empty-state">
           <PenTool size={28} className="text-muted" aria-hidden="true" />
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>
-            {ALL_EXERCISES.length === 0
-              ? 'Exercices en attente des données de chapitres'
-              : 'Aucun exercice ne correspond aux filtres sélectionnés'}
+          <h2 style={{ fontSize: 'var(--text-lg)' }}>
+            Aucun exercice ne correspond aux filtres sélectionnés
           </h2>
           <p className="text-secondary" style={{ fontSize: 'var(--text-sm)' }}>
-            {ALL_EXERCISES.length === 0
-              ? 'Les 63 exercices corrigés des 7 chapitres seront affichés ici dès leur assemblage.'
-              : 'Réinitialisez un filtre pour afficher davantage d’exercices.'}
+            Réinitialisez un filtre pour afficher davantage d’exercices.
           </p>
           {(chapterFilter !== 'all' || categoryFilter !== 'all' || statusFilter !== 'all') && (
             <button
@@ -438,21 +448,44 @@ export function ExercisesView() {
           )}
         </div>
       ) : (
-        <div ref={listRef} className="exercise-list">
-          {filtered.map((ex) => (
-            <ExerciseCard
-              key={ex.id}
-              exercise={ex}
-              status={progress.exerciseStatus[ex.id] ?? 'todo'}
-              savedDraft={progress.exerciseDrafts[ex.id] ?? ''}
-              onStatusChange={(nextStatus) => {
-                setExerciseStatus(ex.id, nextStatus);
-                announce(`Exercice ${ex.number} marqué comme « ${MASTERY_LABELS[nextStatus]} ».`);
-              }}
-              onDraftCommit={(nextDraft) => setExerciseDraft(ex.id, nextDraft)}
-            />
-          ))}
-        </div>
+        <>
+          <div ref={listRef} className="exercise-list">
+            {displayed.map((ex) => (
+              <ExerciseCard
+                key={ex.id}
+                exercise={ex}
+                status={progress.exerciseStatus[ex.id] ?? 'todo'}
+                savedDraft={progress.exerciseDrafts[ex.id] ?? ''}
+                onStatusChange={(nextStatus) => {
+                  setExerciseStatus(ex.id, nextStatus);
+                  announce(
+                    `Exercice ${ex.number} marqué comme « ${MASTERY_LABELS[nextStatus]} ».`,
+                  );
+                }}
+                onDraftCommit={(nextDraft) => setExerciseDraft(ex.id, nextDraft)}
+              />
+            ))}
+          </div>
+
+          {displayed.length < filtered.length && (
+            <div className="row-wrap" style={{ justifyContent: 'center', paddingBlock: 'var(--space-4)' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setVisibleCount((c) => c + PAGE_STEP)}
+              >
+                Afficher {Math.min(PAGE_STEP, filtered.length - displayed.length)} exercices de plus
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setVisibleCount(filtered.length)}
+              >
+                Tout afficher ({filtered.length})
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

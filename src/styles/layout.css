@@ -1,4 +1,4 @@
-/* Mise en page applicative, grilles responsives et grille 3 colonnes de lecture */
+/* Mise en page applicative — Conteneur Stitch 1280px & grilles architecturales */
 
 .app-shell {
   display: flex;
@@ -18,22 +18,22 @@
 
 @media (min-width: 768px) {
   .container {
-    inline-size: min(100% - 3rem, var(--container-max));
+    inline-size: min(100% - 4rem, var(--container-max));
   }
 }
 
 /* Grille 3 colonnes pour ChapterView (Sidebar | Article | TOC sticky) */
 .chapter-layout {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr) 236px;
+  grid-template-columns: 248px minmax(0, 1fr) 232px;
   gap: var(--space-8);
   align-items: start;
-  padding-block-start: var(--space-6);
+  padding-block-start: var(--space-8);
 }
 
 .chapter-sidebar-col {
   position: sticky;
-  inset-block-start: calc(var(--header-height) + var(--space-5));
+  inset-block-start: calc(var(--header-height) + var(--space-6));
   max-block-size: calc(100dvh - var(--header-height) - var(--space-8));
   overflow-y: auto;
   padding-inline-end: var(--space-2);
@@ -41,7 +41,7 @@
 
 .chapter-toc-col {
   position: sticky;
-  inset-block-start: calc(var(--header-height) + var(--space-5));
+  inset-block-start: calc(var(--header-height) + var(--space-6));
   max-block-size: calc(100dvh - var(--header-height) - var(--space-8));
   overflow-y: auto;
 }
@@ -68,7 +68,7 @@
 
 @media (max-width: 1179px) {
   .chapter-layout {
-    grid-template-columns: 236px minmax(0, 1fr);
+    grid-template-columns: 232px minmax(0, 1fr);
     gap: var(--space-6);
   }
 
@@ -86,7 +86,7 @@
   .chapter-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-5);
-    padding-block-start: var(--space-4);
+    padding-block-start: var(--space-5);
   }
 
   .chapter-sidebar-col {
@@ -101,62 +101,157 @@
   }
 }
 
-/* Grilles de la page d'accueil */
-.hero-grid {
+/* Grilles de la page d'accueil (Stitch 1280px Studio) */
+.home-workspace {
+  padding-block-start: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.hero-card {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: var(--space-8);
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 26.25rem);
   gap: var(--space-8);
   align-items: center;
 }
 
-@media (max-width: 960px) {
-  .hero-grid {
+@media (max-width: 980px) {
+  .hero-card {
     grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-6);
     gap: var(--space-6);
   }
 }
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+@media (max-width: 480px) {
+  .kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Grille 7 chapitres : 3 colonnes sur desktop, Ch.7 en pleine largeur (Stitch) */
+.modules-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: stretch;
+}
+
+.module-card-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1024px) {
+  .modules-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5);
+  }
+}
+
+@media (max-width: 680px) {
+  .modules-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.two-col-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .two-col-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* En-tête de vue compact (Stitch) */
+.page-workspace {
+  padding-block-start: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.view-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-4);
 }
 
-.pipeline-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18.5rem, 1fr));
-  gap: var(--space-5);
-}
-
-/* Grilles vues Quiz, Exercices, Formulaire */
-.view-header {
-  padding-block: var(--space-8) var(--space-6);
-  border-block-end: 1px solid var(--border-subtle);
-  margin-block-end: var(--space-6);
-}
-
+/* Barre de filtres légère (Stitch) */
 .filters-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  background-color: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  margin-block-end: var(--space-6);
 }
 
+.filters-bar-sticky {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--space-3));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+
+/* Quiz : grille 2 colonnes 8 / 4 (Stitch) */
+.quiz-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(18rem, 4fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .quiz-workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Formulaire : grille 2 colonnes aérée à hauteur égale (Stitch) */
 .formula-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
-  gap: var(--space-5);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: stretch;
+}
+
+@media (max-width: 900px) {
+  .formula-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .exercise-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-5);
 }
 
 /* Grille interne des laboratoires interactifs (Canvas/SVG + Contrôles) */

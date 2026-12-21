@@ -1,14 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  BookOpen,
-  Calculator,
-  HelpCircle,
-  Home,
-  Menu,
-  PenTool,
-  Search,
-  X,
-} from 'lucide-react';
+import { Box, Menu, Search, X } from 'lucide-react';
 import { CHAPTERS } from '../../data/chapters';
 import { CHAPTER_STATIC_LIST } from '../../utils/courseHelpers';
 import { useRouter } from '../../hooks/useRouter';
@@ -25,26 +16,15 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
   const firstChapterSlug = CHAPTERS[0]?.slug ?? CHAPTER_STATIC_LIST[0].slug;
 
   const navItems = [
-    { label: 'Accueil', path: '/', active: route.view === 'home', Icon: Home },
+    { label: 'Accueil', path: '/', active: route.view === 'home' },
     {
       label: 'Cours',
       path: `/cours/${firstChapterSlug}`,
       active: route.view === 'chapter',
-      Icon: BookOpen,
     },
-    { label: 'Quiz', path: '/quiz', active: route.view === 'quiz', Icon: HelpCircle },
-    {
-      label: 'Exercices',
-      path: '/exercices',
-      active: route.view === 'exercises',
-      Icon: PenTool,
-    },
-    {
-      label: 'Formulaire',
-      path: '/formulaire',
-      active: route.view === 'formulaire',
-      Icon: Calculator,
-    },
+    { label: 'Quiz', path: '/quiz', active: route.view === 'quiz' },
+    { label: 'Exercices', path: '/exercices', active: route.view === 'exercises' },
+    { label: 'Formulaire', path: '/formulaire', active: route.view === 'formulaire' },
   ];
 
   // Fallback light-dismiss sur le tiroir mobile pour navigateurs sans `closedby="any"`
@@ -87,34 +67,33 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
   return (
     <header className="app-header">
       <div className="container app-header-inner">
-        <a
-          href={toHref('/')}
-          className="brand-link"
-          onClick={(e) => handleLinkClick(e, '/')}
-        >
-          <span className="brand-mark" aria-hidden="true">
-            SIM
-          </span>
-          <span className="brand-text">
-            <span className="brand-title">Synthèse d’Images</span>
-            <span className="brand-sub">USTHB · M2 IV · Dr A. Dahmane</span>
-          </span>
-        </a>
+        <div className="header-left">
+          <a
+            href={toHref('/')}
+            className="brand-link"
+            onClick={(e) => handleLinkClick(e, '/')}
+            aria-label="SIM — Synthèse d’Images, retour à l’accueil"
+          >
+            <span className="brand-mark" aria-hidden="true">
+              <Box size={18} strokeWidth={2.2} />
+            </span>
+            <span className="brand-title">SIM</span>
+          </a>
 
-        <nav className="primary-nav" aria-label="Principale">
-          {navItems.map(({ label, path, active, Icon }) => (
-            <a
-              key={path}
-              href={toHref(path)}
-              className="nav-link"
-              aria-current={active ? 'page' : undefined}
-              onClick={(e) => handleLinkClick(e, path)}
-            >
-              <Icon size={16} aria-hidden="true" />
-              <span>{label}</span>
-            </a>
-          ))}
-        </nav>
+          <nav className="primary-nav" aria-label="Principale">
+            {navItems.map(({ label, path, active }) => (
+              <a
+                key={path}
+                href={toHref(path)}
+                className="nav-link"
+                aria-current={active ? 'page' : undefined}
+                onClick={(e) => handleLinkClick(e, path)}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+        </div>
 
         <div className="header-actions">
           <button
@@ -123,9 +102,11 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
             onClick={onOpenSearch}
             aria-label="Ouvrir la recherche globale (Ctrl+K)"
           >
-            <Search size={15} aria-hidden="true" />
-            <span className="search-trigger-label">Rechercher</span>
-            <kbd>Ctrl K</kbd>
+            <span className="search-trigger-left">
+              <Search size={15} aria-hidden="true" />
+              <span className="search-trigger-label">Rechercher…</span>
+            </span>
+            <kbd>⌘K</kbd>
           </button>
 
           <ThemeToggle />
@@ -162,7 +143,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
           </button>
         </div>
         <nav className="drawer-body" aria-label="Navigation mobile">
-          {navItems.map(({ label, path, active, Icon }) => (
+          {navItems.map(({ label, path, active }) => (
             <a
               key={path}
               href={toHref(path)}
@@ -170,8 +151,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
               aria-current={active ? 'page' : undefined}
               onClick={(e) => handleLinkClick(e, path)}
             >
-              <Icon size={17} aria-hidden="true" />
-              <span>{label}</span>
+              {label}
             </a>
           ))}
         </nav>

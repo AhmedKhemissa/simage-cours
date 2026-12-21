@@ -1,7 +1,10 @@
-/* Design Tokens WCAG AA/AAA — Mode clair (« Papier d'édition ») & Mode sombre (« Studio GPU Graphite ») */
+/* ==========================================================================
+   SIM — Studio Visuel (Design System issu de Stitch)
+   Minimalisme architectural · Surfaces tonales + bordures 1px · Clair & Sombre
+   ========================================================================== */
 
 :root {
-  /* 1. Color scheme racine (reste light dark sans JS) */
+  /* 1. Color scheme racine (reste light dark sans JS — Modern Web Guidance) */
   color-scheme: light dark;
 
   &:has(> head > meta[name='color-scheme'][content='dark']) {
@@ -12,63 +15,106 @@
     color-scheme: light;
   }
 
-  /* 2. Paires primitives clair / sombre (Section 4.3 de architecture.md) */
-  --surface-canvas-light: #faf8f4;
-  --surface-canvas-dark: #10141b;
-  --surface-subtle-light: #f1ede5;
-  --surface-subtle-dark: #171d27;
+  /* 2. Paires primitives Stitch (DESIGN.md) */
+  --surface-canvas-light: #f7faf8;
+  --surface-canvas-dark: #101414;
+
+  --surface-subtle-light: #f1f4f3;
+  --surface-subtle-dark: #181c1c;
+
+  --surface-container-light: #ebefed;
+  --surface-container-dark: #1c2020;
+
+  --surface-container-high-light: #e5e9e7;
+  --surface-container-high-dark: #262b2a;
+
   --surface-elevated-light: #ffffff;
-  --surface-elevated-dark: #1e2634;
-  --surface-inset-light: #eae4d9;
-  --surface-inset-dark: #0b0e14;
+  --surface-elevated-dark: #181c1c;
 
-  --text-primary-light: #161d26;
-  --text-primary-dark: #edf2f7;
-  --text-secondary-light: #445060;
-  --text-secondary-dark: #a0aec0;
-  --text-muted-light: #576374;
-  --text-muted-dark: #8a99ae;
+  --surface-inset-light: #f1f4f3;
+  --surface-inset-dark: #0b0f0e;
 
-  --border-subtle-light: #d7d0c3;
-  --border-subtle-dark: #2c3648;
-  --border-strong-light: #7e8896;
-  --border-strong-dark: #63738b;
+  --text-primary-light: #181c1c;
+  --text-primary-dark: #e0e3e1;
 
-  --accent-primary-light: #0c5687;
-  --accent-primary-dark: #38bdf8;
+  --text-secondary-light: #3e4947;
+  --text-secondary-dark: #bdc9c6;
+
+  --text-muted-light: #5c6866;
+  --text-muted-dark: #889391;
+
+  --border-subtle-light: #d6e0dd;
+  --border-subtle-dark: #2b3332;
+
+  --border-strong-light: #bdc9c6;
+  --border-strong-dark: #3e4947;
+
+  /* Primary: Deep Teal (clair) / Mint Teal (sombre) */
+  --accent-primary-light: #005c55;
+  --accent-primary-dark: #80d5cb;
+  --accent-primary-hover-light: #0f766e;
+  --accent-primary-hover-dark: #9be3da;
   --accent-primary-ink-light: #ffffff;
-  --accent-primary-ink-dark: #081726;
-  --accent-secondary-light: #0b6e68;
-  --accent-secondary-dark: #2dd4bf;
+  --accent-primary-ink-dark: #003733;
 
-  --status-success-light: #116943;
-  --status-success-dark: #34d399;
-  --status-warning-light: #9a5500;
+  /* Secondary: Terracotta (repères d'examen, séries, alertes) */
+  --accent-terracotta-light: #ac3400;
+  --accent-terracotta-dark: #ffb59d;
+  --accent-terracotta-bg-light: #ffdbd0;
+  --accent-terracotta-bg-dark: #4d1908;
+  --accent-terracotta-ink-light: #5d1900;
+  --accent-terracotta-ink-dark: #ffd8cc;
+
+  /* Secondary technique (labos / vecteurs) */
+  --accent-secondary-light: #0f766e;
+  --accent-secondary-dark: #5eead4;
+
+  /* États sémantiques pédagogiques Stitch */
+  --status-success-light: #15803d;
+  --status-success-dark: #4ade80;
+  --status-success-bg-light: #dcfce7;
+  --status-success-bg-dark: #10321f;
+  --status-success-ink-light: #14532d;
+  --status-success-ink-dark: #bbf7d0;
+
+  --status-warning-light: #b45309;
   --status-warning-dark: #fbbf24;
-  --status-danger-light: #b42318;
-  --status-danger-dark: #f87171;
-  --status-info-light: #1d4ed8;
-  --status-info-dark: #60a5fa;
+  --status-warning-bg-light: #fef3c7;
+  --status-warning-bg-dark: #3a2308;
+  --status-warning-ink-light: #78350f;
+  --status-warning-ink-dark: #fef3c7;
 
-  /* Accents par chapitre (contrastes >= 4.5:1 dans les deux thèmes) */
-  --ch-1-light: #0c5687;
-  --ch-1-dark: #38bdf8;
-  --ch-2-light: #0b6e68;
-  --ch-2-dark: #2dd4bf;
-  --ch-3-light: #5b3e96;
-  --ch-3-dark: #a78bfa;
-  --ch-4-light: #9a5500;
-  --ch-4-dark: #fbbf24;
-  --ch-5-light: #a63446;
-  --ch-5-dark: #fb7185;
-  --ch-6-light: #116943;
-  --ch-6-dark: #34d399;
-  --ch-7-light: #1d4ed8;
-  --ch-7-dark: #60a5fa;
+  --status-danger-light: #ba1a1a;
+  --status-danger-dark: #ffb4ab;
+  --status-danger-bg-light: #ffdad6;
+  --status-danger-bg-dark: #440c0f;
+  --status-danger-ink-light: #93000a;
+  --status-danger-ink-dark: #ffdad6;
 
-  /* 3. Tokens sémantiques — valeur par défaut clair (fallback) */
+  --status-info-light: #005c55;
+  --status-info-dark: #80d5cb;
+
+  /* Accents subtils par chapitre (contrastes >= 4.5:1) */
+  --ch-1-light: #005c55;
+  --ch-1-dark: #80d5cb;
+  --ch-2-light: #0f766e;
+  --ch-2-dark: #5eead4;
+  --ch-3-light: #4f46e5;
+  --ch-3-dark: #a5b4fc;
+  --ch-4-light: #ac3400;
+  --ch-4-dark: #ffb59d;
+  --ch-5-light: #9f1239;
+  --ch-5-dark: #fda4af;
+  --ch-6-light: #15803d;
+  --ch-6-dark: #4ade80;
+  --ch-7-light: #0369a1;
+  --ch-7-dark: #7dd3fc;
+
+  /* 3. Tokens sémantiques — valeur par défaut clair */
   --surface-canvas: var(--surface-canvas-light);
   --surface-subtle: var(--surface-subtle-light);
+  --surface-container: var(--surface-container-light);
+  --surface-container-high: var(--surface-container-high-light);
   --surface-elevated: var(--surface-elevated-light);
   --surface-inset: var(--surface-inset-light);
 
@@ -80,12 +126,26 @@
   --border-strong: var(--border-strong-light);
 
   --accent-primary: var(--accent-primary-light);
+  --accent-primary-hover: var(--accent-primary-hover-light);
   --accent-primary-ink: var(--accent-primary-ink-light);
   --accent-secondary: var(--accent-secondary-light);
 
+  --accent-terracotta: var(--accent-terracotta-light);
+  --accent-terracotta-bg: var(--accent-terracotta-bg-light);
+  --accent-terracotta-ink: var(--accent-terracotta-ink-light);
+
   --status-success: var(--status-success-light);
+  --status-success-bg: var(--status-success-bg-light);
+  --status-success-ink: var(--status-success-ink-light);
+
   --status-warning: var(--status-warning-light);
+  --status-warning-bg: var(--status-warning-bg-light);
+  --status-warning-ink: var(--status-warning-ink-light);
+
   --status-danger: var(--status-danger-light);
+  --status-danger-bg: var(--status-danger-bg-light);
+  --status-danger-ink: var(--status-danger-ink-light);
+
   --status-info: var(--status-info-light);
 
   --ch-1: var(--ch-1-light);
@@ -100,6 +160,8 @@
   @media (prefers-color-scheme: dark) {
     --surface-canvas: var(--surface-canvas-dark);
     --surface-subtle: var(--surface-subtle-dark);
+    --surface-container: var(--surface-container-dark);
+    --surface-container-high: var(--surface-container-high-dark);
     --surface-elevated: var(--surface-elevated-dark);
     --surface-inset: var(--surface-inset-dark);
 
@@ -111,12 +173,26 @@
     --border-strong: var(--border-strong-dark);
 
     --accent-primary: var(--accent-primary-dark);
+    --accent-primary-hover: var(--accent-primary-hover-dark);
     --accent-primary-ink: var(--accent-primary-ink-dark);
     --accent-secondary: var(--accent-secondary-dark);
 
+    --accent-terracotta: var(--accent-terracotta-dark);
+    --accent-terracotta-bg: var(--accent-terracotta-bg-dark);
+    --accent-terracotta-ink: var(--accent-terracotta-ink-dark);
+
     --status-success: var(--status-success-dark);
+    --status-success-bg: var(--status-success-bg-dark);
+    --status-success-ink: var(--status-success-ink-dark);
+
     --status-warning: var(--status-warning-dark);
+    --status-warning-bg: var(--status-warning-bg-dark);
+    --status-warning-ink: var(--status-warning-ink-dark);
+
     --status-danger: var(--status-danger-dark);
+    --status-danger-bg: var(--status-danger-bg-dark);
+    --status-danger-ink: var(--status-danger-ink-dark);
+
     --status-info: var(--status-info-dark);
 
     --ch-1: var(--ch-1-dark);
@@ -132,6 +208,11 @@
   @supports (color: light-dark(white, black)) {
     --surface-canvas: light-dark(var(--surface-canvas-light), var(--surface-canvas-dark));
     --surface-subtle: light-dark(var(--surface-subtle-light), var(--surface-subtle-dark));
+    --surface-container: light-dark(var(--surface-container-light), var(--surface-container-dark));
+    --surface-container-high: light-dark(
+      var(--surface-container-high-light),
+      var(--surface-container-high-dark)
+    );
     --surface-elevated: light-dark(var(--surface-elevated-light), var(--surface-elevated-dark));
     --surface-inset: light-dark(var(--surface-inset-light), var(--surface-inset-dark));
 
@@ -143,12 +224,44 @@
     --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
 
     --accent-primary: light-dark(var(--accent-primary-light), var(--accent-primary-dark));
-    --accent-primary-ink: light-dark(var(--accent-primary-ink-light), var(--accent-primary-ink-dark));
+    --accent-primary-hover: light-dark(
+      var(--accent-primary-hover-light),
+      var(--accent-primary-hover-dark)
+    );
+    --accent-primary-ink: light-dark(
+      var(--accent-primary-ink-light),
+      var(--accent-primary-ink-dark)
+    );
     --accent-secondary: light-dark(var(--accent-secondary-light), var(--accent-secondary-dark));
 
+    --accent-terracotta: light-dark(var(--accent-terracotta-light), var(--accent-terracotta-dark));
+    --accent-terracotta-bg: light-dark(
+      var(--accent-terracotta-bg-light),
+      var(--accent-terracotta-bg-dark)
+    );
+    --accent-terracotta-ink: light-dark(
+      var(--accent-terracotta-ink-light),
+      var(--accent-terracotta-ink-dark)
+    );
+
     --status-success: light-dark(var(--status-success-light), var(--status-success-dark));
+    --status-success-bg: light-dark(var(--status-success-bg-light), var(--status-success-bg-dark));
+    --status-success-ink: light-dark(
+      var(--status-success-ink-light),
+      var(--status-success-ink-dark)
+    );
+
     --status-warning: light-dark(var(--status-warning-light), var(--status-warning-dark));
+    --status-warning-bg: light-dark(var(--status-warning-bg-light), var(--status-warning-bg-dark));
+    --status-warning-ink: light-dark(
+      var(--status-warning-ink-light),
+      var(--status-warning-ink-dark)
+    );
+
     --status-danger: light-dark(var(--status-danger-light), var(--status-danger-dark));
+    --status-danger-bg: light-dark(var(--status-danger-bg-light), var(--status-danger-bg-dark));
+    --status-danger-ink: light-dark(var(--status-danger-ink-light), var(--status-danger-ink-dark));
+
     --status-info: light-dark(var(--status-info-light), var(--status-info-dark));
 
     --ch-1: light-dark(var(--ch-1-light), var(--ch-1-dark));
@@ -160,83 +273,69 @@
     --ch-7: light-dark(var(--ch-7-light), var(--ch-7-dark));
   }
 
-  /* 4. Teintes dérivées sûres (exclusivement in oklab — jamais oklch sur neutres) */
-  --tint-accent: color-mix(in oklab, var(--accent-primary) 11%, var(--surface-elevated));
-  --tint-accent-strong: color-mix(in oklab, var(--accent-primary) 18%, var(--surface-elevated));
-  --tint-secondary: color-mix(in oklab, var(--accent-secondary) 11%, var(--surface-elevated));
-  --tint-success: color-mix(in oklab, var(--status-success) 12%, var(--surface-elevated));
-  --tint-warning: color-mix(in oklab, var(--status-warning) 12%, var(--surface-elevated));
-  --tint-danger: color-mix(in oklab, var(--status-danger) 12%, var(--surface-elevated));
-  --tint-info: color-mix(in oklab, var(--status-info) 11%, var(--surface-elevated));
-  --surface-hover: color-mix(in oklab, var(--text-primary) 5%, var(--surface-elevated));
+  /* 4. Teintes dérivées tonales (exclusivement in oklab) */
+  --tint-accent: color-mix(in oklab, var(--accent-primary) 10%, var(--surface-elevated));
+  --tint-accent-strong: color-mix(in oklab, var(--accent-primary) 16%, var(--surface-elevated));
+  --tint-secondary: color-mix(in oklab, var(--accent-secondary) 10%, var(--surface-elevated));
+  --tint-success: var(--status-success-bg);
+  --tint-warning: var(--status-warning-bg);
+  --tint-danger: var(--status-danger-bg);
+  --tint-info: color-mix(in oklab, var(--accent-primary) 9%, var(--surface-elevated));
+  --surface-hover: var(--surface-subtle);
 
-  /* 5. Typographie fluide (respecte rem / réglages OS — WCAG 1.4.4) */
-  --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  /* 5. Typographie Stitch : Sora (Display) + Instrument Sans (Body) + Fira Code (Mono) */
+  --font-display: 'Sora', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Fira Code', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  --text-xs: clamp(0.75rem, 0.72rem + 0.15vi, 0.8125rem);
-  --text-sm: clamp(0.875rem, 0.85rem + 0.15vi, 0.9375rem);
-  --text-base: clamp(1rem, 0.97rem + 0.18vi, 1.0625rem);
-  --text-lg: clamp(1.125rem, 1.06rem + 0.3vi, 1.25rem);
-  --text-xl: clamp(1.375rem, 1.24rem + 0.6vi, 1.625rem);
-  --text-2xl: clamp(1.75rem, 1.5rem + 1.1vi, 2.25rem);
-  --text-3xl: clamp(2.125rem, 1.75rem + 1.7vi, 3rem);
+  --text-xs: 0.75rem; /* 12px min Stitch */
+  --text-sm: 0.875rem; /* 14px */
+  --text-base: 0.96875rem; /* 15.5px */
+  --text-lg: 1.125rem; /* 18px */
+  --text-xl: 1.375rem; /* 22px */
+  --text-2xl: clamp(1.5rem, 1.35rem + 0.65vi, 1.75rem); /* 24–28px */
+  --text-3xl: clamp(1.875rem, 1.6rem + 1.1vi, 2.5rem); /* 30–40px */
 
   --leading-tight: 1.2;
-  --leading-snug: 1.38;
-  --leading-body: 1.68;
+  --leading-snug: 1.35;
+  --leading-body: 1.62;
   --measure-prose: 68ch;
 
-  /* 6. Espacements logiques */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
-  --space-10: 2.5rem;
-  --space-12: 3rem;
+  /* 6. Espacements Stitch (grille 4px / 8px) */
+  --space-1: 0.25rem; /* 4px */
+  --space-2: 0.5rem; /* 8px */
+  --space-3: 0.75rem; /* 12px */
+  --space-4: 1rem; /* 16px */
+  --space-5: 1.25rem; /* 20px */
+  --space-6: 1.5rem; /* 24px */
+  --space-8: 2rem; /* 32px */
+  --space-10: 2.5rem; /* 40px */
+  --space-12: 3rem; /* 48px */
 
-  /* 7. Rayons, ombres & dimensions de structure */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  /* 7. Rayons Architectural Flat (DESIGN.md) */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
   --radius-pill: 9999px;
 
-  --shadow-color-1: rgba(22, 29, 38, 0.06);
-  --shadow-color-2: rgba(22, 29, 38, 0.05);
-  --shadow-hover-1: rgba(22, 29, 38, 0.09);
-  --shadow-hover-2: rgba(22, 29, 38, 0.09);
+  /* 8. Profondeur architecturale plate (superposition tonale, sans ombres lourdes) */
+  --shadow-card: none;
+  --shadow-card-hover: 0 2px 10px rgba(24, 28, 28, 0.06);
+  --shadow-dialog: 0 20px 48px rgba(16, 20, 20, 0.28);
 
-  @media (prefers-color-scheme: dark) {
-    --shadow-color-1: rgba(0, 0, 0, 0.36);
-    --shadow-color-2: rgba(0, 0, 0, 0.28);
-    --shadow-hover-1: rgba(0, 0, 0, 0.48);
-    --shadow-hover-2: rgba(0, 0, 0, 0.38);
-  }
+  /* Motion Stitch */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 120ms;
+  --dur-enter: 200ms;
 
-  @supports (color: light-dark(white, black)) {
-    --shadow-color-1: light-dark(rgba(22, 29, 38, 0.06), rgba(0, 0, 0, 0.36));
-    --shadow-color-2: light-dark(rgba(22, 29, 38, 0.05), rgba(0, 0, 0, 0.28));
-    --shadow-hover-1: light-dark(rgba(22, 29, 38, 0.09), rgba(0, 0, 0, 0.48));
-    --shadow-hover-2: light-dark(rgba(22, 29, 38, 0.09), rgba(0, 0, 0, 0.38));
-  }
-
-  --shadow-card: 0 1px 2px var(--shadow-color-1), 0 6px 20px var(--shadow-color-2);
-  --shadow-card-hover: 0 2px 6px var(--shadow-hover-1), 0 12px 28px var(--shadow-hover-2);
-  --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.34);
-
-  --header-height: 4rem;
-  --container-max: 84rem;
+  --header-height: 4rem; /* 64px exact Stitch */
+  --container-max: 80rem; /* 1280px exact Stitch */
   --content-wide-max: 60rem;
 
   accent-color: var(--accent-primary);
 }
 
-/* Mode contraste élevé système (Windows High Contrast / Forced Colors) */
 @media (forced-colors: active) {
   :root {
     --shadow-card: none;
